@@ -1,0 +1,786 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Binary Branching Interactive Canvas</title>
+    <!-- Tailwind CSS for UI controls styling -->
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Space+Grotesk:wght@400;600;700&display=swap">
+    <script src="https://cdn.tailwindcss.com"></script>
+    <!-- FontAwesome for iconography -->
+    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css">
+    <style>
+        * {
+            box-sizing: border-box;
+            user-select: none;
+            -webkit-user-select: none;
+        }
+
+        body, html {
+            margin: 0;
+            padding: 0;
+            width: 100%;
+            height: 100%;
+            overflow: hidden;
+            background-color: #090a0f;
+            font-family: 'Space Grotesk', sans-serif;
+            color: #e2e8f0;
+        }
+
+        canvas {
+            touch-action: none;
+            display: block;
+            width: 100%;
+            height: 100%;
+            background: radial-gradient(circle at center, #121829 0%, #05070c 100%);
+        }
+
+        /* Glassmorphic UI Containers */
+        .glass-panel {
+            background: rgba(15, 23, 42, 0.75);
+            backdrop-filter: blur(16px);
+            -webkit-backdrop-filter: blur(16px);
+            border: 1px solid rgba(255, 255, 255, 0.1);
+            box-shadow: 0 20px 50px rgba(0, 0, 0, 0.5), 0 0 20px rgba(56, 189, 248, 0.1);
+        }
+
+        .glass-button {
+            background: rgba(30, 41, 59, 0.7);
+            border: 1px solid rgba(255, 255, 255, 0.15);
+            transition: all 0.25s cubic-bezier(0.4, 0, 0.2, 1);
+        }
+
+        .glass-button:hover:not(:disabled) {
+            background: rgba(51, 65, 85, 0.9);
+            border-color: rgba(56, 189, 248, 0.5);
+            box-shadow: 0 0 15px rgba(56, 189, 248, 0.3);
+            transform: translateY(-1px);
+        }
+
+        .glass-button:active:not(:disabled) {
+            transform: translateY(1px);
+        }
+
+        .glass-button:disabled {
+            opacity: 0.4;
+            cursor: not-allowed;
+            filter: grayscale(80%);
+        }
+
+        /* Floating Money Text Animation */
+        @keyframes float-up {
+            0% { opacity: 1; transform: translateY(0) scale(1); }
+            100% { opacity: 0; transform: translateY(-40px) scale(1.2); }
+        }
+        .money-float {
+            position: absolute;
+            pointer-events: none;
+            font-weight: 800;
+            color: #4ade80;
+            text-shadow: 0 0 10px rgba(74, 222, 128, 0.8);
+            animation: float-up 1.2s ease-out forwards;
+            z-index: 50;
+        }
+
+        /* Custom Scrollbar for HUD panels */
+        ::-webkit-scrollbar {
+            width: 6px;
+        }
+        ::-webkit-scrollbar-track {
+            background: rgba(15, 23, 42, 0.6);
+        }
+        ::-webkit-scrollbar-thumb {
+            background: rgba(56, 189, 248, 0.3);
+            border-radius: 3px;
+        }
+
+        /* Pulse glowing animation for stats */
+        @keyframes pulse-glow {
+            0%, 100% { opacity: 0.8; text-shadow: 0 0 10px rgba(56, 189, 248, 0.8); }
+            50% { opacity: 1; text-shadow: 0 0 20px rgba(56, 189, 248, 1), 0 0 30px rgba(168, 85, 247, 0.6); }
+        }
+        .glow-text {
+            animation: pulse-glow 3s infinite ease-in-out;
+        }
+        .side-lite { backdrop-filter: none; -webkit-backdrop-filter: none; background: rgba(13, 20, 36, 0.94); }
+    </style>
+</head>
+<body class="relative">
+
+    <!-- Interactive Canvas Layer -->
+    <canvas id="treeCanvas"></canvas>
+
+    <!-- Top Overlay Header & Stats -->
+    <div class="absolute top-4 left-4 right-4 md:right-80 pointer-events-none flex flex-col md:flex-row justify-between items-start md:items-center gap-3 z-10">
+        <!-- Title & Subtitle -->
+        <div class="glass-panel p-3 px-4 rounded-2xl pointer-events-auto flex items-center gap-3">
+            <div class="w-10 h-10 rounded-xl bg-gradient-to-tr from-emerald-500 to-cyan-500 flex items-center justify-center text-white shadow-lg shadow-emerald-500/30 text-xl font-black">
+                $
+            </div>
+            <div>
+                <h1 class="text-lg font-bold tracking-wide bg-clip-text text-transparent bg-gradient-to-r from-emerald-400 via-cyan-400 to-indigo-300">
+                    Binary Tree Tycoon
+                </h1>
+                <p class="text-[11px] text-slate-400">Click $ nodes to earn cash &amp; split branches</p>
+            </div>
+        </div>
+
+        <!-- Live Money & Node Count Display -->
+        <div class="glass-panel px-5 py-2.5 rounded-2xl pointer-events-auto flex items-center gap-5 justify-between self-stretch md:self-auto">
+            <div class="text-left">
+                <span class="text-[10px] font-semibold uppercase tracking-wider text-slate-400 block">Bank Balance</span>
+                <div class="flex items-baseline gap-2">
+                    <span id="moneyDisplay" class="text-2xl font-black text-emerald-400 glow-text">$0.00</span>
+                    <span id="passiveIncomeDisplay" class="text-[11px] font-bold text-emerald-300/80">(+$0.00/s)</span>
+                </div>
+            </div>
+            <div class="h-8 w-px bg-slate-700/60"></div>
+            <div class="text-center">
+                <span class="text-[10px] font-semibold uppercase tracking-wider text-slate-400 block">Nodes / Capacity</span>
+                <div class="flex items-baseline justify-center gap-1">
+                    <span id="nodeCount" class="text-xl font-bold text-cyan-400">1</span>
+                    <span class="text-xs text-slate-500">/</span>
+                    <span id="maxNodeCapacity" class="text-xs font-semibold text-slate-400">63</span>
+                </div>
+            </div>
+            <div class="h-8 w-px bg-slate-700/60"></div>
+            <div class="text-center">
+                <span class="text-[10px] font-semibold uppercase tracking-wider text-slate-400 block">Status</span>
+                <span id="statusBadge" class="inline-flex items-center gap-1.5 text-[11px] font-bold px-2.5 py-0.5 rounded-full bg-emerald-500/20 text-emerald-400 border border-emerald-500/30 mt-0.5">
+                    <span class="w-2 h-2 rounded-full bg-emerald-400 animate-ping"></span> Active
+                </span>
+            </div>
+        </div>
+    </div>
+
+    <!-- Navigation Camera Controls -->
+    <div class="absolute right-4 md:right-80 top-1/2 -translate-y-1/2 flex flex-col gap-2 pointer-events-auto z-20">
+        <button id="zoomInBtn" class="glass-button w-9 h-9 rounded-xl flex items-center justify-center text-slate-200 text-sm" title="Zoom In">
+            <i class="fa-solid fa-plus"></i>
+        </button>
+        <button id="zoomOutBtn" class="glass-button w-9 h-9 rounded-xl flex items-center justify-center text-slate-200 text-sm" title="Zoom Out">
+            <i class="fa-solid fa-minus"></i>
+        </button>
+        <button id="resetViewBtn" class="glass-button w-9 h-9 rounded-xl flex items-center justify-center text-slate-200 text-sm" title="Center &amp; Fit View">
+            <i class="fa-solid fa-expand text-cyan-400"></i>
+        </button>
+        <button id="toggleAutoFitBtn" class="glass-button w-9 h-9 rounded-xl flex items-center justify-center text-xs font-bold text-cyan-400 border-cyan-500/40" title="Toggle Auto Zoom-Out on Branching">
+            <i class="fa-solid fa-video"></i>
+        </button>
+    </div>
+
+    <!-- Right Side Upgrades & Shop Sidebar -->
+    <div class="absolute top-0 right-0 bottom-0 w-full sm:w-72 glass-panel side-lite border-l border-slate-700/50 p-4 flex flex-col justify-between z-30 overflow-y-auto pointer-events-auto shadow-2xl">
+        <div>
+            <!-- Sidebar Header -->
+            <div class="flex items-center justify-between pb-3 mb-3 border-b border-slate-700/60">
+                <div class="flex items-center gap-2">
+                    <i class="fa-solid fa-shop text-emerald-400 text-lg"></i>
+                    <h2 class="text-base font-bold text-slate-100">Upgrades &amp; Shop</h2>
+                </div>
+                <span id="saveIndicator" class="text-[10px] font-semibold text-emerald-400/80 flex items-center gap-1" title="Progress automatically saves to local storage">
+                    <i class="fa-solid fa-cloud-check text-[10px]"></i> Saved
+                </span>
+            </div>
+
+            <!-- Upgrades List -->
+            <div class="space-y-3">
+
+                <!-- Compression Prestige Panel -->
+                <div id="compressPanel" class="p-3 rounded-xl bg-gradient-to-br from-indigo-950/80 to-purple-950/80 border border-purple-500/40 flex flex-col gap-2 relative overflow-hidden shadow-lg shadow-purple-950/40">
+                    <div class="flex justify-between items-start">
+                        <div>
+                            <div class="text-xs font-bold text-purple-200 flex items-center gap-1.5">
+                                <i class="fa-solid fa-compress-arrows-alt text-purple-400"></i>
+                                <span>Matrix Compression</span>
+                            </div>
+                            <div class="text-[11px] text-purple-300/80" id="compressDesc">Fill capacity to unlock +64 max nodes</div>
+                        </div>
+                        <span id="compressCountBadge" class="text-[10px] font-extrabold px-2 py-0.5 rounded bg-purple-500/30 text-purple-200 border border-purple-400/30">0 Compressions</span>
+                    </div>
+                    <button id="compressBtn" disabled class="glass-button w-full py-2 rounded-lg text-xs font-bold text-purple-300 border-purple-500/50 flex items-center justify-center gap-2 hover:bg-purple-900/50">
+                        <i class="fa-solid fa-atom animate-spin-slow"></i>
+                        <span id="compressBtnText">Locked (1/63 Nodes)</span>
+                    </button>
+                </div>
+
+                <!-- Upgrade 1: Money Per Split -->
+                <div class="p-3 rounded-xl bg-slate-900/60 border border-slate-700/50 flex flex-col gap-2">
+                    <div class="flex justify-between items-start">
+                        <div>
+                            <div class="text-xs font-bold text-slate-200">Split Payout</div>
+                            <div class="text-[11px] text-slate-400" id="moneyPerNodeDesc">+$1 per split</div>
+                        </div>
+                        <span id="moneyPerNodeLvl" class="text-[10px] font-extrabold px-2 py-0.5 rounded bg-emerald-500/20 text-emerald-300 border border-emerald-500/30">Lvl 1</span>
+                    </div>
+                    <button id="buyMoneyPerNodeBtn" class="glass-button w-full py-1.5 rounded-lg text-xs font-bold text-emerald-400 flex items-center justify-between px-3">
+                        <span>2x Payout</span>
+                        <span id="moneyPerNodeCost">$10</span>
+                    </button>
+                </div>
+
+                <!-- Upgrade 2: Multi-Split -->
+                <div class="p-3 rounded-xl bg-slate-900/60 border border-slate-700/50 flex flex-col gap-2">
+                    <div class="flex justify-between items-start">
+                        <div>
+                            <div class="text-xs font-bold text-slate-200">Branch Multiplier</div>
+                            <div class="text-[11px] text-slate-400" id="multiSplitDesc">Splits into 2 branches</div>
+                        </div>
+                        <span id="multiSplitLvl" class="text-[10px] font-extrabold px-2 py-0.5 rounded bg-cyan-500/20 text-cyan-300 border border-cyan-500/30">2 Branches</span>
+                    </div>
+                    <button id="buyMultiSplitBtn" class="glass-button w-full py-1.5 rounded-lg text-xs font-bold text-cyan-400 flex items-center justify-between px-3">
+                        <span>+1 Branch</span>
+                        <span id="multiSplitCost">$150</span>
+                    </button>
+                </div>
+
+                <!-- Upgrade 3: Split All Leaves -->
+                <div class="p-3 rounded-xl bg-slate-900/60 border border-slate-700/50 flex flex-col gap-2">
+                    <div class="flex justify-between items-start">
+                        <div>
+                            <div class="text-xs font-bold text-slate-200">Mass Split All</div>
+                            <div class="text-[11px] text-slate-400">Splits all leaf nodes instantly</div>
+                        </div>
+                    </div>
+                    <button id="splitAllBtn" class="glass-button w-full py-2 rounded-lg text-xs font-bold text-fuchsia-400 flex items-center justify-between px-3">
+                        <span class="flex items-center gap-1.5"><i class="fa-solid fa-bolt"></i> Split All</span>
+                        <span id="splitAllCost">$100</span>
+                    </button>
+                </div>
+
+                <!-- Upgrade 4: Unlock/Toggle Auto Growth -->
+                <div class="p-3 rounded-xl bg-slate-900/60 border border-slate-700/50 flex flex-col gap-2">
+                    <div class="flex justify-between items-start">
+                        <div>
+                            <div class="text-xs font-bold text-slate-200">Auto-Growth Bot</div>
+                            <div id="autoGrowthDesc" class="text-[11px] text-slate-400 font-semibold">Auto splits nodes over time</div>
+                        </div>
+                        <span id="autoGrowthStatus" class="text-[10px] font-extrabold px-2 py-0.5 rounded bg-slate-800 text-slate-400">Locked</span>
+                    </div>
+                    <button id="autoGrowthBtn" class="glass-button w-full py-1.5 rounded-lg text-xs font-bold text-amber-400 flex items-center justify-between px-3">
+                        <span id="autoGrowthActionText">Unlock Auto</span>
+                        <span id="autoGrowthCost">$50</span>
+                    </button>
+                </div>
+
+                <!-- Upgrade 5: Auto Growth Speed -->
+                <div id="autoSpeedContainer" class="p-3 rounded-xl bg-slate-900/60 border border-slate-700/50 flex flex-col gap-2 opacity-50">
+                    <div class="flex justify-between items-start">
+                        <div>
+                            <div class="text-xs font-bold text-slate-200">Auto Speed</div>
+                            <div class="text-[11px] text-slate-400" id="autoSpeedDesc">Interval: 5.0s</div>
+                        </div>
+                        <span id="autoSpeedLvl" class="text-[10px] font-extrabold px-2 py-0.5 rounded bg-amber-500/20 text-amber-300 border border-amber-500/30">Lvl 1</span>
+                    </div>
+                    <button id="buyAutoSpeedBtn" disabled class="glass-button w-full py-1.5 rounded-lg text-xs font-bold text-amber-400 flex items-center justify-between px-3">
+                        <span>Speed Up</span>
+                        <span id="autoSpeedCost">$50</span>
+                    </button>
+                </div>
+
+            </div>
+        </div>
+
+        <!-- Sidebar Footer Controls -->
+        <div class="pt-4 border-t border-slate-700/60 space-y-2">
+            <button id="toggleStopBtn" class="glass-button w-full py-2 rounded-xl text-xs font-bold text-slate-200 flex items-center justify-center gap-2">
+                <i id="toggleStopIcon" class="fa-solid fa-pause text-amber-400"></i>
+                <span id="toggleStopText">Halt System</span>
+            </button>
+            <div class="flex gap-2">
+                <button id="resetBtn" class="glass-button flex-1 py-2 rounded-xl text-xs font-bold text-slate-300 flex items-center justify-center gap-1.5">
+                    <i class="fa-solid fa-rotate-left text-cyan-400"></i>
+                    <span>Reset</span>
+                </button>
+                <button id="layoutToggleBtn" class="glass-button py-2 px-3 rounded-xl text-xs font-bold text-indigo-400 flex items-center justify-center" title="Toggle Layout Physics">
+                    <i id="layoutIcon" class="fa-solid fa-sitemap"></i>
+                </button>
+            </div>
+        </div>
+    </div>
+
+    <!-- Interaction Hint Floating Banner -->
+    <div id="hintBanner" class="absolute bottom-6 left-1/2 -translate-x-1/2 md:-translate-x-[calc(50%+140px)] pointer-events-none transition-opacity duration-700 opacity-90 z-20">
+        <div class="px-4 py-1.5 rounded-full bg-slate-900/80 border border-slate-700/50 text-[11px] text-slate-400 backdrop-blur-md flex items-center gap-2 shadow-lg">
+            <i class="fa-regular fa-lightbulb text-amber-400 animate-bounce"></i>
+            <span>Tip: Click $ nodes to earn money and purchase tree upgrades!</span>
+        </div>
+    </div>
+
+    <!-- Canvas Simulation Logic JavaScript -->
+    <script>
+(() => {
+'use strict';
+const KEY = 'binary_tree_tycoon_save_v1', TAU = Math.PI * 2, STEP = 1000 / 60, R0 = 18, LH = 90, MINW = 65, CAPN = 63, CAPS = 64; // base 63, +64 per compression => always odd (63, 127, 191, ...)
+const COL = ['#38bdf8', '#c084fc', '#f472b6', '#34d399', '#fbbf24', '#60a5fa'];
+const DEF = { money: 0, moneyPerNodeLevel: 1, moneyPerNode: 1, moneyPerNodeCost: 10, branchFactor: 2, multiSplitCost: 150, splitAllCost: 100,
+  autoGrowthUnlocked: false, autoGrowthActive: false, autoGrowthCost: 50, autoGrowthInterval: 5000, autoSpeedLevel: 1, autoSpeedCost: 50,
+  compressionsCount: 0, baseCapacity: CAPN, maxNodes: CAPN };
+const E = {};
+('treeCanvas moneyDisplay passiveIncomeDisplay nodeCount maxNodeCapacity statusBadge compressBtn compressBtnText compressDesc compressCountBadge moneyPerNodeDesc moneyPerNodeLvl moneyPerNodeCost buyMoneyPerNodeBtn multiSplitDesc multiSplitLvl multiSplitCost buyMultiSplitBtn splitAllCost splitAllBtn autoGrowthStatus autoGrowthBtn autoGrowthCost autoGrowthActionText autoSpeedContainer autoSpeedDesc autoSpeedLvl autoSpeedCost buyAutoSpeedBtn toggleStopBtn toggleStopIcon toggleStopText resetBtn layoutToggleBtn layoutIcon zoomInBtn zoomOutBtn resetViewBtn toggleAutoFitBtn saveIndicator hintBanner')
+  .split(' ').forEach(i => E[i] = document.getElementById(i));
+const nf = new Intl.NumberFormat(), nf2 = new Intl.NumberFormat(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+// Diffed DOM writers: only touch the DOM when a value actually changes
+const T = (e, s) => { if (e._t !== s) { e._t = s; e.textContent = s; } };
+const C = (e, c) => { if (e._c !== c) { e._c = c; e.className = c; } };
+const D = (e, b) => { if (e.disabled !== b) e.disabled = b; };
+const num = (v, d = 0) => typeof v === 'number' && isFinite(v) ? v : d, r2 = v => Math.round(v * 100) / 100;
+const BADGE = 'inline-flex items-center gap-1.5 text-[11px] font-bold px-2.5 py-0.5 rounded-full border mt-0.5 ';
+const BS = {
+  ok: [BADGE + 'bg-emerald-500/20 text-emerald-400 border-emerald-500/30', '<span class="w-2 h-2 rounded-full bg-emerald-400 animate-ping"></span> Active'],
+  halt: [BADGE + 'bg-amber-500/20 text-amber-400 border-amber-500/30', '<span class="w-2 h-2 rounded-full bg-amber-400"></span> Halted'],
+  cap: [BADGE + 'bg-purple-500/20 text-purple-300 border-purple-500/40', '<span class="w-2 h-2 rounded-full bg-purple-400 animate-pulse"></span> Max Cap Reached']
+};
+const TAG = 'text-[10px] font-extrabold px-2 py-0.5 rounded ';
+const AG = {
+  lock: [TAG + 'bg-slate-800 text-slate-400', 'Locked', 'Unlock Auto'],
+  on: [TAG + 'bg-emerald-500/20 text-emerald-400 border border-emerald-500/30', 'Active', 'Pause Auto'],
+  off: [TAG + 'bg-amber-500/20 text-amber-400 border border-amber-500/30', 'Paused', 'Resume Auto']
+};
+const FIT = 'glass-button w-9 h-9 rounded-xl flex items-center justify-center text-xs font-bold ';
+const SAVING = '<i class="fa-solid fa-cloud-arrow-up text-[10px]"></i> Saving...', SAVED = '<i class="fa-solid fa-cloud-check text-[10px]"></i> Saved';
+
+class Node {
+  constructor(id, x, y, d, p, r) {
+    this.id = id; this.x = x; this.y = y; this.tx = x; this.ty = y; this.vx = 0; this.vy = 0; this.r = r; this.d = d;
+    this.ci = d % 6; this.eb = d < 9 ? d : 9 + d % 6; this.p = p; this.k = []; this.ph = Math.random() * TAU;
+    this.ea = 1; this.sw = 0; this.lf = 0; this.a0 = 0; this.a1 = 0; this.li = -1; this.ix = 0;
+  }
+}
+
+class App {
+  constructor() {
+    this.canvas = E.treeCanvas; this.ctx = this.canvas.getContext('2d');
+    this.W = innerWidth; this.H = innerHeight; this.dpr = 1;
+    this.cam = { x: 0, y: 0, s: 1, tx: 0, ty: 0, ts: 1 };
+    Object.assign(this, DEF, { isPaused: false, layoutMode: 'tree', autoFitEnabled: true });
+    this.reset(); this.idc = 0; this.root = null;
+    this.drag = null; this.pan = false; this.moved = false; this.dragged = false; this.hover = null;
+    this.down = { x: 0, y: 0 }; this.ps = { x: 0, y: 0 }; this.mx = 0; this.my = 0;
+    this.floats = 0; this.dirty = false; this.ui = true; this.redraw = true; this.busy = true; this.was = true;
+    this.acc = 0; this.last = 0; this.rsz = false; this.B = Array.from({ length: 15 }, () => []);
+    this.events(); this.resize();
+    if (!this.load()) this.initTree();
+    this.bake(); this.syncUI(); this.startPassive();
+    if (this.autoGrowthUnlocked && this.autoGrowthActive) this.startAuto();
+    setInterval(() => this.dirty && this.flush(), 5000);
+    this.updateUI();
+    this.frame = this.frame.bind(this); requestAnimationFrame(this.frame);
+    setTimeout(() => { const h = E.hintBanner; h.style.opacity = '0'; h.addEventListener('transitionend', () => h.remove(), { once: true }); }, 8000);
+    if (document.fonts) document.fonts.ready.then(() => this.redraw = true);
+  }
+
+  // ---------- tree structure (leaf/parent lists are maintained incrementally; no per-tick filtering) ----------
+  reset() { this.nodes = []; this.leaves = []; this.parents = []; this.parts = []; this.drag = this.hover = null; }
+  add(n) { n.ix = this.nodes.length; this.nodes.push(n); if (n.p) n.p.k.push(n); return n; }
+  addLeaf(n) { n.li = this.leaves.length; this.leaves.push(n); }
+  delLeaf(n) { const L = this.leaves, l = L.pop(); if (l !== n) { L[n.li] = l; l.li = n.li; } }
+  createNode(x, y, d, p) {
+    const n = new Node(this.idc++, x, y, d, p, 0);
+    if (p) { n.ea = 0; if (!p.k.length) { this.delLeaf(p); this.parents.push(p); } }
+    this.add(n); this.addLeaf(n); this.spark(x, y, COL[n.ci], 12);
+    return n;
+  }
+  initTree() { this.reset(); this.idc = 0; this.root = this.createNode(0, 0, 0, null); this.layout(); this.resetCam(); }
+  expand(node) {
+    const c = this.branchFactor, sx = -((c - 1) * 20) / 2;
+    for (let i = 0; i < c; i++) this.createNode(node.x + sx + i * 20, node.y + LH, node.d + 1, node);
+    this.spark(node.x, node.y, COL[node.ci], 20);
+  }
+  spark(x, y, c, cnt) {
+    for (let i = 0; i < cnt && this.parts.length < 600; i++) {
+      const a = Math.random() * TAU, v = Math.random() * 4 + 1;
+      this.parts.push({ x, y, vx: Math.cos(a) * v, vy: Math.sin(a) * v, life: 1, decay: Math.random() * .03 + .015, z: Math.random() * 3 + 1, c });
+    }
+  }
+  layout() { // iterative: parents always precede children in this.nodes
+    const N = this.nodes, n = N.length, r = this.root; if (!n) return;
+    if (this.layoutMode === 'tree') {
+      for (let i = n - 1; i >= 0; i--) { const a = N[i]; let s = 0; if (!a.k.length) s = MINW; else { for (const c of a.k) s += c.sw; s = Math.max(MINW, s); } a.sw = s; }
+      r.lf = -r.sw / 2;
+      for (let i = 0; i < n; i++) { const a = N[i]; a.tx = a.lf + a.sw / 2; a.ty = a.d * LH; let l = a.lf; for (const c of a.k) { c.lf = l; l += c.sw; } }
+    } else {
+      r.tx = r.ty = 0; r.a0 = 0; r.a1 = TAU;
+      for (let i = 0; i < n; i++) {
+        const a = N[i], m = a.k.length; if (!m) continue;
+        const st = (a.a1 - a.a0) / m, dist = 90 + a.d * 35;
+        a.k.forEach((c, j) => { const g = a.a0 + st * (j + .5); c.tx = a.tx + Math.cos(g) * dist; c.ty = a.ty + Math.sin(g) * dist; c.a0 = g - st / 2; c.a1 = g + st / 2; });
+      }
+    }
+  }
+  fitView() {
+    const N = this.nodes; if (!N.length) return;
+    let a = 1 / 0, b = -a, c = a, d = b;
+    for (const n of N) { if (n.tx < a) a = n.tx; if (n.tx > b) b = n.tx; if (n.ty < c) c = n.ty; if (n.ty > d) d = n.ty; }
+    const aw = this.W > 640 ? this.W - 280 : this.W, bw = Math.max(100, b - a + 240), bh = Math.max(100, d - c + 240);
+    const s = Math.min(1.2, Math.max(.08, Math.min(aw / bw, this.H / bh))), cam = this.cam;
+    cam.ts = s; cam.tx = aw / 2 - (a + b) / 2 * s; cam.ty = (this.layoutMode === 'tree' ? this.H * .18 : this.H / 2) - (c + d) / 2 * s;
+  }
+  resetCam() {
+    const aw = this.W > 640 ? this.W - 280 : this.W, cam = this.cam;
+    if (this.nodes.length <= 1) { cam.ts = 1; cam.tx = aw / 2; cam.ty = this.H * .25; } else this.fitView();
+  }
+  zoomAt(f, sx, sy) {
+    const c = this.cam, ns = Math.min(4, Math.max(.05, c.ts * f)), wx = (sx - c.x) / c.s, wy = (sy - c.y) / c.s;
+    c.ts = ns; c.tx = sx - wx * ns; c.ty = sy - wy * ns;
+  }
+  hit(wx, wy) {
+    const th = Math.max(10, 18 / this.cam.s), N = this.nodes;
+    for (let i = N.length - 1; i >= 0; i--) { const n = N[i], dx = n.x - wx, dy = n.y - wy, r = n.r + th; if (dx * dx + dy * dy <= r * r) return n; }
+    return null;
+  }
+
+  // ---------- game actions ----------
+  splitNode(node) {
+    if (this.isPaused || node.k.length) return false;
+    if (this.nodes.length + this.branchFactor > this.maxNodes) { this.notify('Max capacity reached! Compress matrix.'); return false; }
+    this.expand(node);
+    this.addMoney(this.moneyPerNode, node.x, node.y);
+    this.layout(); if (this.autoFitEnabled) this.fitView();
+    this.queueSave(); return true;
+  }
+  addMoney(amt, wx, wy) {
+    this.money += amt; this.ui = true;
+    this.float(`+$${amt < 1 ? amt.toFixed(2) : nf.format(amt)}`, wx * this.cam.s + this.cam.x, wy * this.cam.s + this.cam.y);
+  }
+  float(text, x, y, passive) {
+    if (this.floats > 48) return;
+    const d = document.createElement('div'); d.className = 'money-float'; d.textContent = text; d.style.left = x + 'px'; d.style.top = y + 'px';
+    if (passive) { d.style.color = '#38bdf8'; d.style.fontSize = '12px'; d.style.textShadow = '0 0 8px rgba(56,189,248,0.8)'; }
+    d.addEventListener('animationend', () => { d.remove(); this.floats--; }, { once: true });
+    document.body.appendChild(d); this.floats++;
+  }
+  startPassive() {
+    setInterval(() => {
+      const P = this.parents, n = P.length; if (this.isPaused || !n) return;
+      this.money += n * 0.01; this.dirty = true; this.ui = true;
+      const pick = new Set(); if (n <= 5) P.forEach((_, i) => pick.add(i)); else while (pick.size < 5) pick.add(Math.random() * n | 0);
+      pick.forEach(i => this.float('+$0.01', P[i].x * this.cam.s + this.cam.x, P[i].y * this.cam.s + this.cam.y, true));
+    }, 2000);
+  }
+  canSplitAny() {
+    if (!this.leaves.length) return false;
+    return this.nodes.length + this.branchFactor <= this.maxNodes;
+  }
+  compressMatrix() {
+    if (this.isPaused) return;
+    if (this.canSplitAny()) { this.notify('Unable to split any nodes required to compress!'); return; }
+    this.compressionsCount++; this.maxNodes = this.baseCapacity + this.compressionsCount * CAPS;
+    this.initTree(); this.spark(0, 0, '#c084fc', 50); this.ui = true; this.queueSave();
+  }
+  buy(costKey, fn) {
+    if (this.money < this[costKey]) return;
+    this.money -= this[costKey]; fn(); this.ui = true; this.queueSave();
+  }
+  buyMoneyPerNode() { this.buy('moneyPerNodeCost', () => { this.moneyPerNode = 2 ** this.moneyPerNodeLevel++; this.moneyPerNodeCost = Math.floor(10 * Math.pow(2.2, this.moneyPerNodeLevel - 1)); }); }
+  buyMultiSplit() { this.buy('multiSplitCost', () => { this.branchFactor++; this.multiSplitCost = Math.floor(this.multiSplitCost * 3.5); this.layout(); if (this.autoFitEnabled) this.fitView(); }); }
+  buyAutoSpeed() {
+    if (!this.autoGrowthUnlocked) return;
+    this.buy('autoSpeedCost', () => {
+      this.autoSpeedLevel++;
+      this.autoGrowthInterval = Math.max(800, Math.floor(5000 * Math.pow(.75, this.autoSpeedLevel - 1)));
+      this.autoSpeedCost = Math.floor(50 * Math.pow(2.2, this.autoSpeedLevel - 1));
+      if (this.autoGrowthActive) this.startAuto();
+    });
+  }
+  triggerSplitAll() { // one layout / fit / UI / save pass for the whole batch
+    if (this.money < this.splitAllCost || this.isPaused) return;
+    const L = this.leaves.slice(); if (!L.length) return;
+    if (this.nodes.length + L.length * this.branchFactor > this.maxNodes) { this.notify('Max capacity reached! Compress matrix.'); return; }
+    this.money -= this.splitAllCost; this.splitAllCost *= 2;
+    const stride = Math.ceil(L.length / 24); // cap floating labels at ~24 per batch
+    L.forEach((l, i) => { this.expand(l); this.money += this.moneyPerNode; if (i % stride === 0) this.float(`+$${nf.format(this.moneyPerNode)}`, l.x * this.cam.s + this.cam.x, l.y * this.cam.s + this.cam.y); });
+    this.layout(); if (this.autoFitEnabled) this.fitView();
+    this.ui = true; this.queueSave();
+  }
+  toggleAutoGrowth() {
+    if (!this.autoGrowthUnlocked) {
+      if (this.money < this.autoGrowthCost) return;
+      this.money -= this.autoGrowthCost; this.autoGrowthUnlocked = this.autoGrowthActive = true; this.startAuto();
+    } else { this.autoGrowthActive = !this.autoGrowthActive; this.autoGrowthActive ? this.startAuto() : this.clearAuto(); }
+    this.ui = true; this.queueSave();
+  }
+  startAuto() {
+    this.clearAuto();
+    this.autoT = setInterval(() => {
+      const L = this.leaves;
+      if (this.isPaused || !this.autoGrowthActive || !L.length || this.nodes.length + this.branchFactor > this.maxNodes) return;
+      this.splitNode(L[Math.random() * L.length | 0]);
+    }, this.autoGrowthInterval);
+  }
+  clearAuto() { clearInterval(this.autoT); this.autoT = 0; }
+  toggleStop() { this.isPaused = !this.isPaused; this.syncUI(); this.ui = true; this.queueSave(); }
+  toggleLayout() { this.layoutMode = this.layoutMode === 'tree' ? 'radial' : 'tree'; this.syncUI(); this.layout(); if (this.autoFitEnabled) this.fitView(); this.queueSave(); }
+  toggleFit() { this.autoFitEnabled = !this.autoFitEnabled; this.syncUI(); if (this.autoFitEnabled) this.fitView(); this.queueSave(); }
+  resetMatrix() {
+    this.clearAuto(); Object.assign(this, DEF, { isPaused: false });
+    try { localStorage.removeItem(KEY); } catch (e) { console.warn('Failed to clear saved state:', e); }
+    this.initTree(); this.syncUI(); this.ui = true; this.queueSave();
+  }
+
+  // ---------- persistence (same save format as before; writes are coalesced) ----------
+  queueSave() { this.dirty = true; if (!this._st) this._st = setTimeout(() => { this._st = 0; this.dirty && this.flush(); }, 400); }
+  flush() { this.dirty = false; this.saveGame(); }
+  serializeTree() {
+    const o = [];
+    this.nodes.forEach(n => {
+      const t = { id: n.id, x: r2(n.x), y: r2(n.y), targetX: r2(n.tx), targetY: r2(n.ty), depth: n.d, isSplitting: n.k.length > 0, children: [] };
+      o.push(t); if (n.p) o[n.p.ix].children.push(t);
+    });
+    return o.length ? { root: o[0], nodeIdCounter: this.idc } : null;
+  }
+  saveGame() {
+    try {
+      const p = { version: 1, savedAt: Date.now() }, c = this.cam;
+      for (const k in DEF) p[k] = this[k];
+      p.isPaused = this.isPaused; p.layoutMode = this.layoutMode; p.autoFitEnabled = this.autoFitEnabled;
+      p.camera = { x: c.tx, y: c.ty, scale: c.ts }; p.tree = this.serializeTree();
+      localStorage.setItem(KEY, JSON.stringify(p)); this.flash();
+    } catch (e) { console.warn('Failed to save game state:', e); }
+  }
+  flash() {
+    const i = E.saveIndicator; i.classList.replace('text-emerald-400/80', 'text-cyan-300'); i.innerHTML = SAVING;
+    clearTimeout(this._ft);
+    this._ft = setTimeout(() => { i.classList.replace('text-cyan-300', 'text-emerald-400/80'); i.innerHTML = SAVED; }, 600);
+  }
+  build(td) {
+    this.reset(); if (!td || !td.root) return false;
+    const st = [[td.root, null]];
+    while (st.length) {
+      const [d, p] = st.pop(), n = this.add(new Node(d.id, num(d.x), num(d.y), d.depth || 0, p, R0));
+      n.tx = num(d.targetX); n.ty = num(d.targetY);
+      if (Array.isArray(d.children)) for (let i = d.children.length - 1; i >= 0; i--) st.push([d.children[i], n]);
+    }
+    this.root = this.nodes[0];
+    this.idc = typeof td.nodeIdCounter === 'number' ? td.nodeIdCounter : this.nodes.reduce((m, n) => Math.max(m, n.id + 1), 0);
+    this.nodes.forEach(n => n.k.length ? this.parents.push(n) : this.addLeaf(n));
+    this.layout(); return true;
+  }
+  load() {
+    try {
+      const raw = localStorage.getItem(KEY); if (!raw) return false;
+      const d = JSON.parse(raw); if (!d || typeof d !== 'object') return false;
+      for (const k in DEF) this[k] = typeof DEF[k] === 'boolean' ? Boolean(d[k]) : k === 'money' ? num(d.money) : (d[k] || DEF[k]);
+      if (!d.moneyPerNode) this.moneyPerNode = 2 ** (this.moneyPerNodeLevel - 1);
+      this.autoGrowthActive = this.autoGrowthUnlocked && this.autoGrowthActive;
+      this.baseCapacity = CAPN; this.maxNodes = CAPN + this.compressionsCount * CAPS;
+      this.isPaused = Boolean(d.isPaused); this.layoutMode = d.layoutMode === 'radial' ? 'radial' : 'tree';
+      this.autoFitEnabled = d.autoFitEnabled !== undefined ? Boolean(d.autoFitEnabled) : true;
+      if (!this.build(d.tree)) return false;
+      if (typeof d.savedAt === 'number' && !this.isPaused) { // offline passive earnings
+        const sec = Math.max(0, Math.min(86400, (Date.now() - d.savedAt) / 1000));
+        if (this.parents.length && sec >= 2) this.money += Math.floor(sec / 2) * this.parents.length * 0.01;
+      }
+      const c = d.camera, k = this.cam;
+      if (c && typeof c.x === 'number' && typeof c.y === 'number' && typeof c.scale === 'number') { k.x = k.tx = c.x; k.y = k.ty = c.y; k.s = k.ts = c.scale; } else this.resetCam();
+      return true;
+    } catch (e) { console.warn('Failed to load saved game state:', e); return false; }
+  }
+
+  // ---------- UI (refs cached, writes diffed, refreshed at most once per frame) ----------
+  syncUI() {
+    const p = this.isPaused;
+    C(E.toggleStopIcon, p ? 'fa-solid fa-play text-emerald-400' : 'fa-solid fa-pause text-amber-400'); T(E.toggleStopText, p ? 'Resume System' : 'Halt System');
+    C(E.layoutIcon, this.layoutMode === 'tree' ? 'fa-solid fa-sitemap text-indigo-400' : 'fa-solid fa-circle-nodes text-fuchsia-400');
+    C(E.toggleAutoFitBtn, FIT + (this.autoFitEnabled ? 'text-cyan-400 border-cyan-500/40' : 'text-slate-500 opacity-60'));
+  }
+  badge(key) { if (this._bk !== key) { this._bk = key; C(E.statusBadge, BS[key][0]); E.statusBadge.innerHTML = BS[key][1]; } }
+  notify(msg) {
+    this._bk = 'msg:' + msg; C(E.statusBadge, BADGE + 'bg-purple-500/20 text-purple-300 border-purple-500/40');
+    E.statusBadge.innerHTML = `<i class="fa-solid fa-compress-arrows-alt"></i> ${msg}`;
+    clearTimeout(this._nt); this._nt = setTimeout(() => this.ui = true, 2500);
+  }
+  updateUI() {
+    const m = this.money, n = this.nodes.length, mx = this.maxNodes, canSplit = this.canSplitAny(), cap = !canSplit, P = this.parents.length, B = E.compressBtn;
+    T(E.moneyDisplay, m >= 1000 ? '$' + nf2.format(m) : '$' + m.toFixed(2));
+    T(E.nodeCount, '' + n); T(E.maxNodeCapacity, '' + mx);
+    T(E.passiveIncomeDisplay, `(+$${((P * 0.01) / 2).toFixed(2)}/s)`);
+    T(E.compressCountBadge, `${this.compressionsCount} Compressions`);
+    T(E.compressDesc, cap ? `Ready! Collapse tree to expand max cap to ${mx + CAPS}` : `Unable to split any nodes to unlock (+${CAPS} capacity)`);
+    T(E.compressBtnText, cap ? 'Compress Matrix (FREE)' : `Locked (Splits Available)`);
+    D(B, !cap);
+    if (cap !== this._cap) { this._cap = cap; ['animate-pulse', 'border-purple-400', 'shadow-lg', 'shadow-purple-500/50'].forEach(c => B.classList.toggle(c, cap)); }
+    this.badge(this.isPaused ? 'halt' : cap ? 'cap' : 'ok');
+    T(E.moneyPerNodeDesc, `+$${nf.format(this.moneyPerNode)} per split`); T(E.moneyPerNodeLvl, `Lvl ${this.moneyPerNodeLevel}`);
+    T(E.moneyPerNodeCost, `$${nf.format(this.moneyPerNodeCost)}`); D(E.buyMoneyPerNodeBtn, m < this.moneyPerNodeCost);
+    T(E.multiSplitDesc, `Splits into ${this.branchFactor} branches`); T(E.multiSplitLvl, `${this.branchFactor} Branches`);
+    T(E.multiSplitCost, `$${nf.format(this.multiSplitCost)}`); D(E.buyMultiSplitBtn, m < this.multiSplitCost);
+    T(E.splitAllCost, `$${nf.format(this.splitAllCost)}`); D(E.splitAllBtn, m < this.splitAllCost || !this.leaves.length || cap);
+    const ag = AG[!this.autoGrowthUnlocked ? 'lock' : this.autoGrowthActive ? 'on' : 'off'];
+    C(E.autoGrowthStatus, ag[0]); T(E.autoGrowthStatus, ag[1]); T(E.autoGrowthActionText, ag[2]);
+    T(E.autoGrowthCost, this.autoGrowthUnlocked ? 'Free' : `$${this.autoGrowthCost}`);
+    D(E.autoGrowthBtn, !this.autoGrowthUnlocked && m < this.autoGrowthCost);
+    T(E.autoSpeedDesc, `Interval: ${(this.autoGrowthInterval / 1000).toFixed(1)}s`); T(E.autoSpeedLvl, `Lvl ${this.autoSpeedLevel}`);
+    T(E.autoSpeedCost, `$${nf.format(this.autoSpeedCost)}`);
+    E.autoSpeedContainer.classList.toggle('opacity-50', !this.autoGrowthUnlocked);
+    D(E.buyAutoSpeedBtn, !this.autoGrowthUnlocked || m < this.autoSpeedCost);
+  }
+
+  // ---------- input ----------
+  events() {
+    const c = this.canvas, on = (t, e, f, o) => t.addEventListener(e, f, o), btn = (id, f) => on(E[id], 'click', f);
+    on(window, 'resize', () => this.rsz = true); on(window, 'pagehide', () => this.flush());
+    on(document, 'visibilitychange', () => document.hidden && this.flush());
+    on(c, 'wheel', e => { e.preventDefault(); this.zoomAt(e.deltaY < 0 ? 1.15 : .85, e.clientX, e.clientY); this.dirty = true; }, { passive: false });
+    on(c, 'pointerdown', e => {
+      if (!e.isPrimary) return; c.setPointerCapture(e.pointerId);
+      const k = this.cam, n = this.hit((e.clientX - k.x) / k.s, (e.clientY - k.y) / k.s);
+      this.down = { x: e.clientX, y: e.clientY }; this.dragged = false;
+      if (n) { this.drag = n; this.pan = false; } else { this.pan = true; this.ps = { x: e.clientX - k.tx, y: e.clientY - k.ty }; }
+    });
+    on(c, 'pointermove', e => { if (e.isPrimary) { this.mx = e.clientX; this.my = e.clientY; this.moved = true; } });
+    on(c, 'pointerup', e => {
+      if (!e.isPrimary) return; this.flushMove();
+      if (this.drag && !this.dragged) this.splitNode(this.drag);
+      this.drag = null; this.pan = false; this.dragged = false;
+      if (e.pointerType === 'touch') { this.hover = null; this.redraw = true; }
+    });
+    on(c, 'pointercancel', () => { this.drag = null; this.pan = false; });
+    on(c, 'pointerleave', () => { if (!this.drag && !this.pan) { this.hover = null; this.moved = false; this.redraw = true; } });
+    btn('zoomInBtn', () => this.zoomAt(1.25, this.W / 2, this.H / 2)); btn('zoomOutBtn', () => this.zoomAt(.8, this.W / 2, this.H / 2));
+    btn('resetViewBtn', () => this.resetCam()); btn('toggleAutoFitBtn', () => this.toggleFit());
+    btn('compressBtn', () => this.compressMatrix()); btn('buyMoneyPerNodeBtn', () => this.buyMoneyPerNode());
+    btn('buyMultiSplitBtn', () => this.buyMultiSplit()); btn('splitAllBtn', () => this.triggerSplitAll());
+    btn('autoGrowthBtn', () => this.toggleAutoGrowth()); btn('buyAutoSpeedBtn', () => this.buyAutoSpeed());
+    btn('toggleStopBtn', () => this.toggleStop()); btn('resetBtn', () => this.resetMatrix()); btn('layoutToggleBtn', () => this.toggleLayout());
+  }
+  flushMove() { // pointer moves are coalesced: one hit-test per frame
+    if (!this.moved) return; this.moved = false;
+    const { mx: x, my: y, cam } = this, wx = (x - cam.x) / cam.s, wy = (y - cam.y) / cam.s, n = this.hit(wx, wy);
+    if (n !== this.hover) { this.hover = n; this.redraw = true; }
+    if (Math.hypot(x - this.down.x, y - this.down.y) > 5) this.dragged = true;
+    const cu = n ? 'pointer' : this.pan ? 'grabbing' : 'default'; if (cu !== this._cu) this.canvas.style.cursor = this._cu = cu;
+    if (this.pan) { cam.tx = x - this.ps.x; cam.ty = y - this.ps.y; this.dirty = true; }
+    else if (this.drag && this.dragged) { const d = this.drag; d.x = d.tx = wx; d.y = d.ty = wy; this.redraw = this.dirty = true; }
+  }
+  resize() {
+    this.W = innerWidth; this.H = innerHeight; this.dpr = Math.min(devicePixelRatio || 1, 2);
+    this.canvas.width = Math.floor(this.W * this.dpr); this.canvas.height = Math.floor(this.H * this.dpr);
+    if (this.root && this.autoFitEnabled) this.fitView();
+    this.redraw = true;
+  }
+
+  // ---------- simulation (fixed 60Hz step) ----------
+  update() {
+    const k = this.cam; let busy = false;
+    const ds = k.ts - k.s, dx = k.tx - k.x, dy = k.ty - k.y;
+    if (Math.abs(ds) < 1e-4 && Math.abs(dx) < .01 && Math.abs(dy) < .01) { k.s = k.ts; k.x = k.tx; k.y = k.ty; }
+    else { k.s += ds * .12; k.x += dx * .12; k.y += dy * .12; busy = true; }
+    const paused = this.isPaused, drag = this.drag;
+    for (const n of this.nodes) {
+      if (n.r < R0) { n.r += (R0 - n.r) * .15; if (R0 - n.r < .01) n.r = R0; busy = true; }
+      if (n.ea < 1) { n.ea = Math.min(1, n.ea + .05); busy = true; }
+      if (paused || n === drag) continue;
+      const ex = n.tx - n.x, ey = n.ty - n.y;
+      if (ex * ex + ey * ey < 1e-4 && n.vx * n.vx + n.vy * n.vy < 1e-4) { n.x = n.tx; n.y = n.ty; n.vx = n.vy = 0; }
+      else { n.vx = (n.vx + ex * .08) * .82; n.vy = (n.vy + ey * .08) * .82; n.x += n.vx; n.y += n.vy; busy = true; }
+      n.ph += .03;
+    }
+    const P = this.parts;
+    for (let i = P.length - 1; i >= 0; i--) {
+      const p = P[i]; p.x += p.vx; p.y += p.vy; p.vx *= .96; p.vy *= .96;
+      if ((p.life -= p.decay) <= 0) { P[i] = P[P.length - 1]; P.pop(); }
+    }
+    return busy || P.length > 0;
+  }
+  frame(t) {
+    requestAnimationFrame(this.frame);
+    if (this.rsz) { this.rsz = false; this.resize(); }
+    if (!this.last) this.last = t;
+    this.acc = Math.min(this.acc + t - this.last, STEP * 5); this.last = t;
+    let st = 0;
+    while (this.acc > STEP - 2) { this.acc -= STEP; st++; this.busy = this.update(); if (!this.busy && this.was) this.redraw = true; this.was = this.busy; }
+    this.flushMove();
+    if (this.ui) { this.ui = false; this.updateUI(); }
+    if (this.redraw || (st && (this.busy || !this.isPaused))) { this.redraw = false; this.draw(); } // idle + paused => no drawing
+  }
+
+  // ---------- rendering: no per-element save/restore or shadowBlur; viewport culling; baked node sprites ----------
+  bake() {
+    const S = 3, M = 24, sz = Math.ceil((R0 + M) * 2 * S), c = sz / 2;
+    this.spr = COL.map(col => {
+      const v = document.createElement('canvas'); v.width = v.height = sz; const g = v.getContext('2d');
+      g.shadowColor = col; g.shadowBlur = 15 * S;
+      const q = g.createRadialGradient(c - R0 * S * .3, c - R0 * S * .3, S, c, c, R0 * S);
+      q.addColorStop(0, '#fff'); q.addColorStop(.4, col); q.addColorStop(1, '#0f172a');
+      g.fillStyle = q; g.beginPath(); g.arc(c, c, R0 * S, 0, TAU); g.fill(); return v;
+    });
+    this.sh = c / S; this.sf = sz / S;
+  }
+  draw() {
+    const x = this.ctx, cam = this.cam, s = cam.s, d = this.dpr, W = this.W, H = this.H;
+    x.setTransform(1, 0, 0, 1, 0, 0); x.clearRect(0, 0, this.canvas.width, this.canvas.height);
+    x.setTransform(d, 0, 0, d, 0, 0);
+    const g = 50 * s;
+    if (g >= 8) { // grid: one path, one stroke
+      x.strokeStyle = 'rgba(255,255,255,0.03)'; x.lineWidth = 1; x.beginPath();
+      for (let a = cam.x % g; a < W; a += g) { x.moveTo(a, 0); x.lineTo(a, H); }
+      for (let a = cam.y % g; a < H; a += g) { x.moveTo(0, a); x.lineTo(W, a); }
+      x.stroke();
+    }
+    x.setTransform(d * s, 0, 0, d * s, d * cam.x, d * cam.y);
+    const m = 48, x0 = -cam.x / s - m, x1 = (W - cam.x) / s + m, y0 = -cam.y / s - m, y1 = (H - cam.y) / s + m, lw = 1 / Math.sqrt(s);
+    const seg = (p, n) => { const my = (p.y + n.y) / 2; x.moveTo(p.x, p.y); x.bezierCurveTo(p.x, my, n.x, my, n.x, n.y); };
+    const edge = (n, al) => {
+      const p = n.p, q = x.createLinearGradient(p.x, p.y, n.x, n.y); q.addColorStop(0, COL[p.ci]); q.addColorStop(1, COL[n.ci]);
+      x.globalAlpha = al; x.strokeStyle = q; x.lineWidth = Math.max(1.5, 4 - n.d * .3) * lw; x.beginPath(); seg(p, n); x.stroke();
+    };
+    // edges: cull, bucket by depth, batch glow per bucket
+    const B = this.B, fade = []; let cnt = 0; B.forEach(a => a.length = 0);
+    for (const n of this.nodes) {
+      const p = n.p; if (!p || (n.x < x0 && p.x < x0) || (n.x > x1 && p.x > x1) || (n.y < y0 && p.y < y0) || (n.y > y1 && p.y > y1)) continue;
+      (n.ea < 1 ? fade : B[n.eb]).push(n); cnt++;
+    }
+    B.forEach((a, b) => {
+      if (!a.length) return;
+      const w = Math.max(1.5, 4 - Math.min(b, 9) * .3) * lw; x.strokeStyle = COL[b < 9 ? b % 6 : b - 9];
+      for (const [k, al] of [[5, .08], [2.5, .18]]) { x.globalAlpha = al; x.lineWidth = w * k; x.beginPath(); for (const n of a) seg(n.p, n); x.stroke(); }
+      x.globalAlpha = 1; x.lineWidth = w;
+      if (cnt <= 350) for (const n of a) edge(n, 1); else { x.beginPath(); for (const n of a) seg(n.p, n); x.stroke(); }
+    });
+    for (const n of fade) edge(n, n.ea);
+    // particles
+    for (const p of this.parts) {
+      if (p.x < x0 || p.x > x1 || p.y < y0 || p.y > y1) continue;
+      x.fillStyle = p.c; x.globalAlpha = p.life * .25; x.beginPath(); x.arc(p.x, p.y, p.z * 2.4, 0, TAU); x.fill();
+      x.globalAlpha = p.life; x.beginPath(); x.arc(p.x, p.y, p.z, 0, TAU); x.fill();
+    }
+    x.globalAlpha = 1;
+    // nodes: sprites, then batched rings, then glyphs
+    const hv = this.hover, vn = [], vr = [], sh = this.sh, sf = this.sf;
+    for (const n of this.nodes) {
+      if (n === hv || n.x < x0 || n.x > x1 || n.y < y0 || n.y > y1) continue;
+      const r = n.r * (1 + Math.sin(n.ph) * .05); if (r < .05) continue;
+      const k = r / R0; x.drawImage(this.spr[n.ci], n.x - sh * k, n.y - sh * k, sf * k, sf * k); vn.push(n); vr.push(r);
+    }
+    const ring = leaf => {
+      x.lineWidth = (leaf ? 2.5 : 1.5) * lw; x.strokeStyle = leaf ? '#4ade80' : 'rgba(255,255,255,0.4)'; x.beginPath();
+      vn.forEach((n, i) => { if ((!n.k.length) === leaf) { x.moveTo(n.x + vr[i], n.y); x.arc(n.x, n.y, vr[i], 0, TAU); } });
+      x.stroke();
+    };
+    ring(true); ring(false);
+    x.textAlign = 'center'; x.textBaseline = 'middle'; let fs = 0;
+    const glyph = (n, r) => {
+      if (r * s <= 4) return; const f = Math.max(9, Math.floor(r * .95));
+      if (f !== fs) { fs = f; x.font = `900 ${f}px "Space Grotesk", sans-serif`; }
+      x.fillStyle = n.k.length ? 'rgba(255,255,255,0.85)' : '#fff'; x.fillText('$', n.x, n.y);
+    };
+    vn.forEach((n, i) => glyph(n, vr[i]));
+    if (hv) { // hovered node keeps the live, brighter glow
+      const r = Math.max(0, hv.r * (1 + Math.sin(hv.ph) * .05) + 4), leaf = !hv.k.length, col = COL[hv.ci];
+      x.shadowColor = col; x.shadowBlur = 25 * s * d; x.beginPath(); x.arc(hv.x, hv.y, r, 0, TAU);
+      const q = x.createRadialGradient(hv.x - r * .3, hv.y - r * .3, 1, hv.x, hv.y, r);
+      q.addColorStop(0, '#fff'); q.addColorStop(.4, col); q.addColorStop(1, '#0f172a'); x.fillStyle = q; x.fill();
+      x.lineWidth = (leaf ? 2.5 : 1.5) * lw; x.strokeStyle = leaf ? '#4ade80' : 'rgba(255,255,255,0.4)'; x.stroke();
+      x.shadowBlur = 0; glyph(hv, r);
+    }
+  }
+}
+
+window.app = new App();
+})();
+    </script>
+</body>
+</html>

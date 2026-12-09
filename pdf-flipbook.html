@@ -1,0 +1,313 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>PDF Flipbook</title>
+<style>
+:root{
+  --desk:#2b3a35; --desk2:#1f2b27; --ink:#f3efe6; --muted:#a9b8b1;
+  --btn:#e9e2d0; --btnink:#1f2b27; --accent:#e0b84c;
+}
+@media (prefers-color-scheme: light){
+  :root{ --desk:#d9d2bf; --desk2:#c9c1ab; --ink:#2a2a24; --muted:#6b6a5d; --btn:#2a3a34; --btnink:#f3efe6; --accent:#8a5a14; }
+}
+*{box-sizing:border-box}
+html,body{height:100%;margin:0}
+body{font-family:Georgia,"Iowan Old Style","Palatino Linotype",serif;color:var(--ink);
+  background:radial-gradient(ellipse at 50% 40%,var(--desk),var(--desk2));display:flex;flex-direction:column;overflow:hidden}
+header{display:flex;align-items:center;gap:10px;padding:10px 16px;flex-wrap:wrap}
+header h1{font-size:1.05rem;font-weight:normal;font-style:italic;margin:0 auto 0 0;letter-spacing:.02em}
+button,.btn{font:inherit;font-size:.85rem;background:var(--btn);color:var(--btnink);border:0;border-radius:3px;padding:7px 14px;cursor:pointer}
+button:hover,.btn:hover{filter:brightness(1.08)}
+button:focus-visible,.btn:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
+button:disabled{opacity:.35;cursor:default}
+#stage{flex:1;min-height:0;display:flex;align-items:center;justify-content:center;padding:8px 16px;position:relative}
+#book{position:relative;width:calc(var(--pw)*2);height:var(--ph);perspective:2600px;display:none}
+.single #book{width:var(--pw)}
+.page{position:absolute;top:0;width:var(--pw);height:var(--ph);background:#fdfcf8;overflow:hidden;cursor:pointer}
+.page img,.face img{width:100%;height:100%;object-fit:contain;display:block;opacity:0}
+.page img.on,.face img.on{opacity:1}
+.pl{left:0;box-shadow:-6px 8px 24px rgba(0,0,0,.35)}
+.pr{left:var(--pw);box-shadow:6px 8px 24px rgba(0,0,0,.35)}
+.single .pl{display:none}.single .pr{left:0}
+.page.empty{background:transparent;box-shadow:none;pointer-events:none}
+.page.empty img{display:none}
+.pl::after,.pr::before,.face.f::after,.face.b::after{content:"";position:absolute;top:0;bottom:0;width:8%;pointer-events:none}
+.pl::after{right:0;background:linear-gradient(to right,transparent,rgba(0,0,0,.14))}
+.pr::before{left:0;background:linear-gradient(to left,transparent,rgba(0,0,0,.14))}
+.single .pr::before{display:none}
+.leaf{position:absolute;top:0;width:var(--pw);height:var(--ph);transform-style:preserve-3d;transition:transform .75s cubic-bezier(.45,.05,.25,1);z-index:5}
+.leaf.next{left:var(--pw);transform-origin:left center}
+.leaf.prev{left:0;transform-origin:right center}
+.face{position:absolute;inset:0;backface-visibility:hidden;-webkit-backface-visibility:hidden;background:#fdfcf8;overflow:hidden}
+.face.b{transform:rotateY(180deg)}
+.leaf.next .face.f::after{left:0;background:linear-gradient(to left,transparent,rgba(0,0,0,.14))}
+.leaf.next .face.b::after{right:0;background:linear-gradient(to right,transparent,rgba(0,0,0,.14))}
+.leaf.prev .face.f::after{right:0;background:linear-gradient(to right,transparent,rgba(0,0,0,.14))}
+.leaf.prev .face.b::after{left:0;background:linear-gradient(to left,transparent,rgba(0,0,0,.14))}
+#drop{position:absolute;inset:12px 16px;border:2px dashed var(--muted);border-radius:6px;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:12px;text-align:center;padding:24px}
+#drop.over{border-color:var(--accent);background:rgba(224,184,76,.08)}
+#drop p{margin:0;max-width:34ch;line-height:1.5;color:var(--muted)}
+#drop strong{font-size:1.3rem;font-weight:normal;color:var(--ink)}
+footer{display:none;align-items:center;justify-content:center;gap:14px;padding:8px 16px 14px;font-size:.9rem}
+footer{flex-wrap:wrap}
+footer span{min-width:11ch;text-align:center;color:var(--muted)}
+#slider{width:min(34vw,320px);accent-color:var(--accent)}
+#jump{color:var(--muted);display:flex;align-items:center;gap:6px}
+#goto{font:inherit;font-size:.85rem;width:6ch;padding:6px;border:1px solid var(--muted);border-radius:3px;background:transparent;color:var(--ink);text-align:center}
+#goto:focus-visible,#slider:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
+#msg{position:absolute;bottom:8px;left:0;right:0;text-align:center;font-size:.85rem;color:var(--muted);pointer-events:none}
+.loaded #drop{display:none}.loaded #book{display:block}.loaded footer{display:flex}
+@media (prefers-reduced-motion: reduce){.leaf{transition-duration:.01s}}
+</style>
+</head>
+<body>
+<header>
+  <h1>PDF Flipbook</h1>
+  <label class="btn" tabindex="0">Add PDFs<input id="file" type="file" accept="application/pdf" multiple hidden></label>
+  <button id="clear" hidden>Clear</button>
+  <button id="fs" hidden>Full screen</button>
+</header>
+
+<div id="stage">
+  <div id="drop">
+    <strong>Drop PDF files here</strong>
+    <p>Each PDF is added to the book in order. Click the right page to turn forward, the left page to go back.</p>
+    <label class="btn" tabindex="0">Choose PDFs<input id="file2" type="file" accept="application/pdf" multiple hidden></label>
+  </div>
+  <div id="book" aria-live="polite">
+    <div class="page pl empty"><img alt=""></div>
+    <div class="page pr empty"><img alt=""></div>
+  </div>
+  <div id="msg"></div>
+</div>
+
+<footer>
+  <button id="prev" aria-label="Previous page">Back</button>
+  <input id="slider" type="range" min="1" max="1" value="1" aria-label="Scrub through pages">
+  <button id="next" aria-label="Next page">Forward</button>
+  <span id="ind"></span>
+  <label id="jump">Go to page <input id="goto" type="number" min="1" value="1" inputmode="numeric" aria-label="Page number"></label>
+</footer>
+
+<script src="https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.min.js"></script>
+<script>
+(function(){
+  const WORKER_URL = 'https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.worker.min.js';
+  pdfjsLib.GlobalWorkerOptions.workerSrc = WORKER_URL;
+  // Browsers block workers loaded from another site when a page is opened from disk,
+  // so fetch the worker code and run it from a local blob instead.
+  const workerReady = fetch(WORKER_URL)
+    .then(r => { if (!r.ok) throw new Error(r.status); return r.text(); })
+    .then(t => { pdfjsLib.GlobalWorkerOptions.workerSrc = URL.createObjectURL(new Blob([t], {type: 'text/javascript'})); })
+    .catch(() => {});
+  const $ = s => document.querySelector(s);
+  const book = $('#book'), pl = $('.pl'), pr = $('.pr'), msg = $('#msg');
+  let pages = [];          // {doc, num}
+  let cache = new Map();   // idx -> Promise<url>
+  let aspect = 0.707, mode = 'double', s = 0, busy = false;
+
+  const nSpreads = () => mode === 'double' ? Math.ceil((pages.length + 1) / 2) : pages.length;
+  const leftIdx  = x => mode === 'double' ? 2 * x - 1 : -1;
+  const rightIdx = x => mode === 'double' ? 2 * x : x;
+
+  function getImg(i){
+    if (!cache.has(i)) cache.set(i, (async () => {
+      const p = pages[i], page = await p.doc.getPage(p.num);
+      const base = page.getViewport({scale: 1});
+      const vp = page.getViewport({scale: Math.min(2.5, 1500 / base.height)});
+      const c = document.createElement('canvas');
+      c.width = vp.width; c.height = vp.height;
+      await page.render({canvasContext: c.getContext('2d'), viewport: vp}).promise;
+      return await new Promise(r => c.toBlob(b => r(URL.createObjectURL(b)), 'image/jpeg', .9));
+    })());
+    return cache.get(i);
+  }
+
+  function fill(el, i){
+    const valid = i >= 0 && i < pages.length;
+    const img = el.querySelector('img');
+    if (valid && el.dataset.idx == i && img.classList.contains('on')) return Promise.resolve();
+    el.dataset.idx = i;
+    el.classList.toggle('empty', !valid);
+    img.classList.remove('on');
+    if (!valid) { img.removeAttribute('src'); return Promise.resolve(); }
+    return getImg(i).then(u => new Promise(res => {
+      if (el.dataset.idx != i) return res();
+      img.onload = () => { img.classList.add('on'); res(); };
+      img.onerror = () => res();
+      img.src = u;
+      if (img.complete && img.naturalWidth) { img.classList.add('on'); res(); }
+    })).catch(e => { console.error(e); msg.textContent = `Could not draw page ${i + 1}: ${e && e.message ? e.message : 'unknown error'}`; });
+  }
+
+  // Remembered place, stored per set of files (name + size of each PDF)
+  let fileKeys = [];
+  const STORE = 'pdfFlipbookPlace';
+  const sig = () => fileKeys.join('|');
+  const curIdx = () => mode === 'double' ? Math.max(0, 2 * s - 1) : s;
+  function readStore(){ try { return JSON.parse(localStorage.getItem(STORE)) || {}; } catch (e) { return {}; } }
+  function savePlace(){
+    if (!pages.length || !fileKeys.length) return;
+    try { const o = readStore(); o[sig()] = curIdx(); localStorage.setItem(STORE, JSON.stringify(o)); } catch (e) {}
+  }
+
+  function indicator(){
+    savePlace();
+    const l = leftIdx(s), r = rightIdx(s), n = pages.length;
+    let t;
+    if (mode === 'single') t = `Page ${r + 1} of ${n}`;
+    else if (l < 0) t = `Page 1 of ${n}`;
+    else if (r >= n) t = `Page ${l + 1} of ${n}`;
+    else t = `Pages ${l + 1}–${r + 1} of ${n}`;
+    $('#ind').textContent = t;
+    $('#slider').max = n; $('#slider').value = curIdx() + 1;
+    $('#goto').max = n; $('#goto').value = curIdx() + 1;
+    $('#prev').disabled = s <= 0;
+    $('#next').disabled = s >= nSpreads() - 1;
+  }
+
+  function show(){
+    fill(pl, leftIdx(s)); fill(pr, rightIdx(s)); indicator();
+    [leftIdx(s) - 2, leftIdx(s) - 1, rightIdx(s) + 1, rightIdx(s) + 2].forEach(i => { if (i >= 0 && i < pages.length) getImg(i); });
+  }
+
+  function layout(){
+    const st = $('#stage');
+    const newMode = innerWidth < 800 ? 'single' : 'double';
+    if (newMode !== mode && pages.length) {
+      const idx = mode === 'double' ? Math.max(0, 2 * s - 1) : s;
+      mode = newMode; s = mode === 'double' ? Math.ceil(idx / 2) : idx;
+    } else mode = newMode;
+    document.body.classList.toggle('single', mode === 'single');
+    const w = st.clientWidth - 32, h = st.clientHeight - 24;
+    const ph = Math.max(100, Math.min(h, w / (mode === 'double' ? 2 * aspect : aspect)));
+    st.style.setProperty('--ph', ph + 'px');
+    st.style.setProperty('--pw', ph * aspect + 'px');
+    if (pages.length) show();
+  }
+
+  function mkFace(cls, i){
+    const f = document.createElement('div'); f.className = 'face ' + cls;
+    f.innerHTML = '<img alt="">';
+    if (i >= 0 && i < pages.length) fill(f, i);
+    return f;
+  }
+
+  async function go(dir){
+    if (busy) return;
+    const t = s + dir;
+    if (t < 0 || t >= nSpreads()) return;
+    busy = true;
+    if (mode === 'single') {
+      s = t; show();
+      pr.animate([{opacity:0, transform:`translateX(${dir*24}px)`},{opacity:1, transform:'none'}], {duration:220});
+      busy = false; return;
+    }
+    const next = dir > 0, leaf = document.createElement('div');
+    leaf.className = 'leaf ' + (next ? 'next' : 'prev');
+    const frontI = next ? rightIdx(s) : leftIdx(s);
+    const backI  = next ? leftIdx(t) : rightIdx(t);
+    await Promise.all([frontI, backI, next ? rightIdx(t) : leftIdx(t)]
+      .filter(i => i >= 0 && i < pages.length).map(getImg));
+    leaf.append(mkFace('f', frontI), mkFace('b', backI));
+    if (next) fill(pr, rightIdx(t)); else fill(pl, leftIdx(t));
+    book.appendChild(leaf);
+    leaf.getBoundingClientRect();
+    leaf.style.transform = `rotateY(${next ? -180 : 180}deg)`;
+    let fin = false;
+    const once = async () => {
+      if (fin) return; fin = true;
+      s = t;
+      await (next ? fill(pl, leftIdx(t)) : fill(pr, rightIdx(t)));
+      leaf.remove(); busy = false; show();
+    };
+    leaf.addEventListener('transitionend', e => { if (e.target === leaf && e.propertyName === 'transform') once(); });
+    setTimeout(once, 1200);
+  }
+
+  function jumpTo(num){
+    if (!pages.length || busy) return;
+    num = Math.min(pages.length, Math.max(1, Math.round(Number(num)) || 1));
+    const idx = num - 1, t = mode === 'double' ? Math.ceil(idx / 2) : idx;
+    if (t !== s) {
+      s = t; show();
+      book.animate([{opacity:.4},{opacity:1}], {duration:200});
+    }
+    $('#goto').value = num; $('#slider').value = num;
+    $('#goto').blur();
+  }
+
+  async function addFiles(files){
+    files = [...files].filter(f => f.type === 'application/pdf' || /\.pdf$/i.test(f.name));
+    if (!files.length) { msg.textContent = 'Those files are not PDFs. Choose .pdf files.'; return; }
+    await workerReady;
+    for (const f of files) {
+      msg.textContent = `Reading ${f.name}…`;
+      try {
+        const doc = await pdfjsLib.getDocument({data: await f.arrayBuffer()}).promise;
+        if (!pages.length) {
+          const v = (await doc.getPage(1)).getViewport({scale: 1});
+          aspect = v.width / v.height;
+        }
+        for (let n = 1; n <= doc.numPages; n++) pages.push({doc, num: n});
+        fileKeys.push(`${f.name}:${f.size}`);
+      } catch (e) {
+        console.error(e);
+        msg.textContent = `Could not open ${f.name}: ${e && e.message ? e.message : 'unknown error'}`;
+        return;
+      }
+    }
+    msg.textContent = '';
+    document.body.classList.add('loaded');
+    $('#clear').hidden = $('#fs').hidden = false;
+    const saved = readStore()[sig()];
+    if (Number.isInteger(saved) && saved > 0 && saved < pages.length) {
+      s = mode === 'double' ? Math.ceil(saved / 2) : saved;
+      msg.textContent = `Picked up where you left off (page ${saved + 1}).`;
+      setTimeout(() => { if (msg.textContent.startsWith('Picked')) msg.textContent = ''; }, 4000);
+    }
+    layout();
+  }
+
+  function reset(){
+    pages = []; fileKeys = []; cache.forEach(p => p.then(u => URL.revokeObjectURL(u))); cache.clear(); s = 0;
+    document.body.classList.remove('loaded');
+    $('#clear').hidden = $('#fs').hidden = true;
+    fill(pl, -1); fill(pr, -1);
+  }
+
+  ['#file', '#file2'].forEach(id => $(id).addEventListener('change', e => { addFiles(e.target.files); e.target.value = ''; }));
+  document.querySelectorAll('label.btn').forEach(l => l.addEventListener('keydown', e => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); l.querySelector('input').click(); } }));
+  addEventListener('dragover', e => { e.preventDefault(); $('#drop').classList.add('over'); });
+  addEventListener('dragleave', () => $('#drop').classList.remove('over'));
+  addEventListener('drop', e => { e.preventDefault(); $('#drop').classList.remove('over'); addFiles(e.dataTransfer.files); });
+  pl.addEventListener('click', () => go(-1));
+  pr.addEventListener('click', () => go(1));
+  $('#prev').onclick = () => go(-1);
+  $('#next').onclick = () => go(1);
+  $('#clear').onclick = reset;
+  $('#fs').onclick = () => document.fullscreenElement ? document.exitFullscreen() : document.documentElement.requestFullscreen();
+  $('#goto').addEventListener('keydown', e => { if (e.key === 'Enter') jumpTo(e.target.value); });
+  $('#goto').addEventListener('focus', e => e.target.select());
+  $('#slider').addEventListener('input', e => { $('#goto').value = e.target.value; });
+  $('#slider').addEventListener('change', e => jumpTo(e.target.value));
+  addEventListener('keydown', e => {
+    if (e.target.tagName === 'INPUT') return;
+    if (e.key === 'ArrowRight' || e.key === 'PageDown') go(1);
+    if (e.key === 'ArrowLeft' || e.key === 'PageUp') go(-1);
+  });
+  let tx = null;
+  book.addEventListener('touchstart', e => tx = e.touches[0].clientX, {passive: true});
+  book.addEventListener('touchend', e => {
+    if (tx === null) return;
+    const dx = e.changedTouches[0].clientX - tx; tx = null;
+    if (Math.abs(dx) > 50) go(dx < 0 ? 1 : -1);
+  });
+  addEventListener('resize', layout);
+  layout();
+})();
+</script>
+</body>
+</html>

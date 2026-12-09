@@ -1,0 +1,1841 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>about:blank</title>
+    <!-- Cookie Clicker Stylesheet -->
+    <link href="https://cdn.jsdelivr.net/gh/bcat1023/webprx@8b966f57aeceb9616de5f15455d811ab76df9c8f/gfiles/cookies/old/style.css" rel="stylesheet" type="text/css">
+    <style>
+        :root {
+            --container-bg: white;
+            --text-color: #333333;
+            --input-border: #cccccc;
+            --btn-bg: #007bff;
+            --btn-hover: #0056b3;
+            --toggle-bg: #ccc;
+            --grid-gap-color: #ffffff;
+            --sidebar-bg: rgba(0, 0, 0, 0.4);
+            --browser-bg: #202124;
+            --tab-bg: #292a2d;
+            --tab-active-bg: #35363a;
+            --tab-text: #bdc1c6;
+            --tab-active-text: #ffffff;
+        }
+        [data-theme="dark"] {
+            --container-bg: #1e1e1e;
+            --text-color: #f4f4f9;
+            --input-border: #444444;
+            --btn-bg: #3700b3;
+            --btn-hover: #6200ee;
+            --toggle-bg: #6200ee;
+            --grid-gap-color: #000000;
+            --sidebar-bg: rgba(0, 0, 0, 0.7);
+            --browser-bg: #1e1e1e;
+            --tab-bg: #2d2d2d;
+            --tab-active-bg: #383838;
+            --tab-text: #aaaaaa;
+            --tab-active-text: #ffffff;
+        }
+        body {
+            font-family: Arial, sans-serif;
+            margin: 0;
+            padding: 0;
+            height: 100vh;
+            overflow: hidden;
+            display: flex;
+            position: relative;
+            background: linear-gradient(135deg, #2e3244 0%, #36224b 100%);
+        }
+        #grid-bg {
+            position: absolute;
+            top: 0;
+            left: 0;
+            width: 100%;
+            height: 100%;
+            display: grid;
+            grid-template-columns: repeat(auto-fill, minmax(40px, 1fr));
+            grid-auto-rows: 40px;
+            gap: 4px;
+            background-color: var(--grid-gap-color);
+            z-index: 1;
+            transition: background-color 0.3s ease;
+        }
+        .grid-square {
+            background-color: #0a0a0a;
+            border-radius: 6px;
+            transition: background-color 3s ease;
+            pointer-events: auto;
+        }
+
+        /* Lock Screen Filter */
+        body.locked .sidebar,
+        body.locked .sidebar-toggle-btn,
+        body.locked .main-app-container {
+            display: none !important;
+        }
+
+        /* Hide Sidebar Permanently in Duress Mode */
+        body.duress-mode .sidebar,
+        body.duress-mode .sidebar-toggle-btn {
+            display: none !important;
+        }
+
+        /* Collapsible Sidebar Styles */
+        .sidebar {
+            position: fixed;
+            left: 0;
+            top: 0;
+            width: 220px;
+            height: 100vh;
+            background: var(--sidebar-bg);
+            backdrop-filter: blur(10px);
+            padding: 20px 10px;
+            display: flex;
+            flex-direction: column;
+            gap: 12px;
+            overflow-y: auto;
+            box-shadow: 2px 0 10px rgba(0,0,0,0.3);
+            z-index: 1000;
+            transition: transform 0.3s ease;
+        }
+        .sidebar.collapsed {
+            transform: translateX(-100%);
+        }
+        .sidebar-toggle-btn {
+            position: fixed;
+            left: 10px;
+            top: 15px;
+            z-index: 1001;
+            background: rgb(89, 134, 218);
+            color: white;
+            border: none;
+            padding: 10px 14px;
+            border-radius: 6px;
+            cursor: pointer;
+            font-size: 16px;
+            box-shadow: 0 2px 5px rgba(0,0,0,0.2);
+            transition: background 0.2s;
+        }
+        .sidebar-toggle-btn:hover {
+            background: #79aadb;
+        }
+
+        .sidebar-btn {
+            background: rgb(89, 134, 218);
+            border: none;
+            padding: 12px;
+            font-size: 16px;
+            font-weight: 700;
+            border-radius: 8px;
+            cursor: grab;
+            transition: background 0.2s ease, transform 0.2s ease;
+            color: white;
+            text-align: center;
+            min-height: 45px;
+            user-select: none;
+        }
+        .sidebar-btn:active {
+            cursor: grabbing;
+        }
+        .sidebar-btn.dragging {
+            opacity: 0.4;
+        }
+        .sidebar-btn:hover {
+            background: #79aadb;
+            transform: scale(1.02);
+        }
+
+        /* Main App Container */
+        .main-app-container {
+            margin-left: 240px;
+            flex: 1;
+            height: 100vh;
+            position: relative;
+            z-index: 10;
+            transition: margin-left 0.3s ease;
+            pointer-events: none;
+        }
+        .sidebar.collapsed ~ .main-app-container,
+        body.duress-mode .main-app-container {
+            margin-left: 0 !important;
+        }
+
+        .view-content {
+            width: 100%;
+            height: 100%;
+            position: absolute;
+            top: 0;
+            left: 0;
+            display: none;
+        }
+        .view-content.active {
+            display: block;
+        }
+
+        /* Centered View Layouts */
+        #launcher-view, #qotd-view, #obfuscator-view, #editor-view, #translate-view {
+            overflow-y: auto;
+        }
+        #launcher-view.active, #qotd-view.active, #obfuscator-view.active, #editor-view.active, #translate-view.active {
+            display: flex;
+            align-items: center;
+            justify-content: center;
+        }
+        .container {
+            text-align: center;
+            background: var(--container-bg);
+            padding: 30px;
+            border-radius: 8px;
+            box-shadow: 0 10px 25px rgba(0,0,0,0.5);
+            position: relative;
+            z-index: 10;
+            transition: background-color 0.3s;
+            pointer-events: auto;
+            max-width: 500px;
+            width: 90%;
+        }
+        .container h2 {
+            color: var(--text-color);
+            font-size: 28px;
+            font-weight: bold;
+            margin-top: 0;
+            margin-bottom: 20px;
+        }
+        .input-group {
+            margin-bottom: 15px;
+        }
+        input[type="text"], select {
+            width: 100%;
+            max-width: 400px;
+            padding: 10px;
+            border: 1px solid var(--input-border);
+            background-color: var(--container-bg);
+            color: var(--text-color);
+            border-radius: 4px;
+            box-sizing: border-box;
+            transition: background-color 0.3s, border-color 0.3s, color 0.3s;
+        }
+        .btn-group {
+            display: flex;
+            justify-content: center;
+            gap: 8px;
+            flex-wrap: wrap;
+            margin-bottom: 20px;
+        }
+        .container button.action-btn {
+            padding: 10px 16px;
+            border: none;
+            background-color: var(--btn-bg);
+            color: white;
+            border-radius: 4px;
+            cursor: pointer;
+            font-weight: 600;
+            transition: background-color 0.3s;
+        }
+        .container button.action-btn:hover {
+            background-color: var(--btn-hover);
+        }
+        .theme-switch-wrapper {
+            display: flex;
+            align-items: center;
+            justify-content: flex-end;
+            margin-bottom: 15px;
+        }
+        .theme-switch {
+            display: inline-block;
+            height: 24px;
+            position: relative;
+            width: 50px;
+        }
+        .theme-switch input {
+            display: none;
+        }
+        .slider {
+            background-color: var(--toggle-bg);
+            bottom: 0;
+            cursor: pointer;
+            left: 0;
+            position: absolute;
+            right: 0;
+            top: 0;
+            transition: .4s;
+            border-radius: 34px;
+        }
+        .slider:before {
+            background-color: #fff;
+            bottom: 4px;
+            content: "";
+            height: 16px;
+            left: 4px;
+            position: absolute;
+            transition: .4s;
+            width: 16px;
+            border-radius: 50%;
+        }
+        input:checked + .slider:before {
+            transform: translateX(26px);
+        }
+        .theme-label {
+            margin-right: 10px;
+            font-size: 14px;
+            color: var(--text-color);
+            transition: color 0.3s ease;
+        }
+
+        /* Slide-Up Animated Bottom Section */
+        .daily-section {
+            margin-top: 25px;
+            padding-top: 15px;
+            border-top: 1px solid var(--input-border);
+            text-align: left;
+            font-size: 13px;
+            color: var(--text-color);
+            opacity: 0.85;
+            transition: border-color 0.3s, color 0.3s;
+            animation: slideUp 0.8s cubic-bezier(0.25, 1, 0.5, 1) forwards;
+        }
+        @keyframes slideUp {
+            from {
+                opacity: 0;
+                transform: translateY(30px);
+            }
+            to {
+                opacity: 0.85;
+                transform: translateY(0);
+            }
+        }
+        .daily-section p {
+            margin: 6px 0;
+            line-height: 1.4;
+        }
+        .daily-title {
+            font-weight: bold;
+            text-transform: uppercase;
+            font-size: 11px;
+            letter-spacing: 0.5px;
+            opacity: 0.7;
+            margin-bottom: 2px;
+        }
+
+        /* Status & Clock Widgets */
+        .status-row {
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            font-size: 12px;
+            font-weight: bold;
+            margin-bottom: 12px;
+            color: var(--text-color);
+            flex-wrap: wrap;
+            gap: 6px;
+        }
+
+        /* QOTD View Styles */
+        .qotd-container {
+            text-align: left;
+            max-width: 500px;
+            width: 90%;
+        }
+        .qotd-question {
+            font-size: 18px;
+            font-weight: bold;
+            color: var(--text-color);
+            margin-bottom: 20px;
+            line-height: 1.4;
+        }
+        .qotd-options {
+            display: flex;
+            flex-direction: column;
+            gap: 10px;
+            margin-bottom: 20px;
+        }
+        .qotd-option-btn {
+            background: rgba(0, 0, 0, 0.05);
+            border: 1px solid var(--input-border);
+            color: var(--text-color);
+            padding: 12px 16px;
+            border-radius: 6px;
+            cursor: pointer;
+            text-align: left;
+            font-size: 15px;
+            transition: background 0.2s, border-color 0.2s;
+        }
+        .qotd-option-btn:hover:not(:disabled) {
+            background: var(--btn-bg);
+            color: white;
+            border-color: var(--btn-bg);
+        }
+        .qotd-option-btn.correct {
+            background: #28a745 !important;
+            color: white !important;
+            border-color: #28a745 !important;
+        }
+        .qotd-option-btn.incorrect {
+            background: #dc3545 !important;
+            color: white !important;
+            border-color: #dc3545 !important;
+        }
+        .qotd-feedback {
+            font-weight: bold;
+            font-size: 15px;
+            min-height: 24px;
+        }
+
+        /* Browser-Style Multi-Tab Proxy Interface */
+        #proxy-view.active {
+            display: flex;
+            flex-direction: column;
+        }
+        .browser-container {
+            display: flex;
+            flex-direction: column;
+            width: 100%;
+            height: 100%;
+            background: var(--browser-bg);
+            pointer-events: auto;
+        }
+        .browser-top-bar {
+            display: flex;
+            align-items: center;
+            background: var(--browser-bg);
+            padding: 6px 8px;
+            gap: 8px;
+            border-bottom: 1px solid #333;
+            min-height: 38px;
+        }
+        .tabs-container {
+            display: flex;
+            gap: 4px;
+            overflow-x: auto;
+            flex: 1;
+            align-items: center;
+        }
+        .browser-tab {
+            display: flex;
+            align-items: center;
+            background: var(--tab-bg);
+            color: var(--tab-text);
+            padding: 6px 12px;
+            border-radius: 8px 8px 0 0;
+            font-size: 13px;
+            cursor: pointer;
+            max-width: 160px;
+            min-width: 100px;
+            white-space: nowrap;
+            overflow: hidden;
+            text-overflow: ellipsis;
+            user-select: none;
+            transition: background 0.2s;
+        }
+        .browser-tab.active {
+            background: var(--tab-active-bg);
+            color: var(--tab-active-text);
+            font-weight: 600;
+        }
+        .browser-tab .tab-close {
+            margin-left: 8px;
+            border-radius: 50%;
+            padding: 2px 5px;
+            font-size: 11px;
+            transition: background 0.2s;
+        }
+        .browser-tab .tab-close:hover {
+            background: rgba(255, 255, 255, 0.2);
+            color: #fff;
+        }
+        .new-tab-btn {
+            background: transparent;
+            border: none;
+            color: var(--tab-text);
+            font-size: 18px;
+            cursor: pointer;
+            padding: 4px 8px;
+            border-radius: 4px;
+        }
+        .new-tab-btn:hover {
+            background: rgba(255, 255, 255, 0.1);
+            color: #fff;
+        }
+        .browser-nav-bar {
+            display: flex;
+            align-items: center;
+            padding: 6px 10px;
+            background: var(--browser-bg);
+            gap: 8px;
+            border-bottom: 1px solid #333;
+        }
+        .nav-btn {
+            background: transparent;
+            border: none;
+            color: var(--tab-text);
+            font-size: 16px;
+            cursor: pointer;
+            padding: 4px 8px;
+            border-radius: 4px;
+        }
+        .nav-btn:hover {
+            background: rgba(255, 255, 255, 0.1);
+            color: #fff;
+        }
+        .address-bar {
+            flex: 1;
+            padding: 6px 12px;
+            border-radius: 16px;
+            border: 1px solid #444;
+            background: #121212;
+            color: #fff;
+            font-size: 13px;
+            outline: none;
+        }
+        .browser-viewport {
+            flex: 1;
+            position: relative;
+            background: #0d0d0d;
+        }
+        .tab-view-pane {
+            position: absolute;
+            top: 0;
+            left: 0;
+            width: 100%;
+            height: 100%;
+            display: none;
+        }
+        .tab-view-pane.active {
+            display: flex;
+            align-items: center;
+            justify-content: center;
+        }
+        .browser-frame {
+            width: 100%;
+            height: 100%;
+            border: none;
+            background: #fff;
+        }
+
+        /* Opaque Startup Keypad Screen */
+        .modal-overlay {
+            display: flex;
+            position: fixed;
+            top: 0;
+            left: 0;
+            width: 100vw;
+            height: 100vh;
+            background: #0f111a;
+            z-index: 99999;
+            align-items: center;
+            justify-content: center;
+            pointer-events: auto;
+            transition: opacity 0.3s ease, visibility 0.3s ease;
+        }
+        .modal-overlay.hidden {
+            opacity: 0;
+            visibility: hidden;
+            pointer-events: none;
+        }
+        .keypad-modal {
+            background: #1e1e1e;
+            padding: 30px;
+            border-radius: 12px;
+            box-shadow: 0 10px 30px rgba(0, 0, 0, 0.9);
+            text-align: center;
+            width: 440px;
+            position: relative;
+            z-index: 100000;
+        }
+        .keypad-modal h3 {
+            color: #f4f4f9;
+            margin-top: 0;
+            margin-bottom: 5px;
+        }
+        .attempts-counter {
+            color: #ffc107;
+            font-size: 12px;
+            font-weight: bold;
+            margin-bottom: 15px;
+        }
+        .keypad-modal p {
+            color: #cccccc;
+            font-size: 13px;
+            margin-bottom: 15px;
+        }
+        .code-display {
+            background: #121212;
+            border: 1px solid #444444;
+            border-radius: 6px;
+            height: 40px;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            font-size: 18px;
+            letter-spacing: 4px;
+            color: #f4f4f9;
+            margin-bottom: 20px;
+            white-space: nowrap;
+            overflow: hidden;
+            padding: 0 10px;
+        }
+        .dpad {
+            display: grid;
+            grid-template-columns: repeat(3, 1fr);
+            gap: 10px;
+            width: 210px;
+            margin: 0 auto 15px auto;
+        }
+        .dpad-btn {
+            background: #3700b3;
+            color: white;
+            border: none;
+            border-radius: 8px;
+            font-size: 22px;
+            padding: 12px 0;
+            cursor: pointer;
+            transition: background 0.2s, transform 0.1s;
+            user-select: none;
+        }
+        .dpad-btn:hover {
+            background: #6200ee;
+        }
+        .dpad-btn:active {
+            transform: scale(0.92);
+        }
+        .dpad-btn:disabled {
+            background: #444444 !important;
+            cursor: not-allowed;
+            transform: none !important;
+        }
+        .dpad-empty {
+            visibility: hidden;
+        }
+        .keypad-actions {
+            display: flex;
+            justify-content: center;
+            margin-top: 10px;
+        }
+        .keypad-action-btn {
+            width: 100%;
+            padding: 10px;
+            border: none;
+            border-radius: 6px;
+            cursor: pointer;
+            font-weight: bold;
+        }
+        .btn-reset {
+            background: #dc3545;
+            color: white;
+        }
+        .btn-reset:disabled {
+            background: #444444 !important;
+            cursor: not-allowed;
+        }
+
+        /* Decoy View for Duress Code */
+        #decoy-view {
+            background: #faf6ee;
+            color: #2b2b2b;
+            padding: 60px 20px;
+            font-family: 'Georgia', serif;
+            line-height: 1.8;
+            overflow-y: auto;
+            pointer-events: auto;
+        }
+        .decoy-container {
+            max-width: 700px;
+            margin: 0 auto;
+            background: #fff;
+            padding: 40px;
+            border: 1px solid #e0d8c8;
+            box-shadow: 0 4px 15px rgba(0,0,0,0.05);
+            border-radius: 4px;
+        }
+        .decoy-title {
+            font-size: 28px;
+            text-align: center;
+            margin-bottom: 5px;
+            font-style: italic;
+        }
+        .decoy-subtitle {
+            text-align: center;
+            font-size: 14px;
+            color: #777;
+            margin-bottom: 30px;
+            text-transform: uppercase;
+            letter-spacing: 1px;
+        }
+
+        /* Cookie Clicker Styling */
+        #cookie-view {
+            background: #000;
+            position: absolute;
+            top: 0;
+            left: 0;
+            width: 100%;
+            height: 100%;
+            overflow: hidden;
+            pointer-events: auto;
+        }
+        #cookie-view #wrapper {
+            position: absolute;
+            top: 0;
+            left: 0;
+            width: 100%;
+            height: 100%;
+            min-width: 900px;
+        }
+        #cookie-view #game {
+            position: absolute;
+            top: 32px;
+            left: 0;
+            right: 0;
+            bottom: 0;
+            width: 100%;
+            height: calc(100% - 32px);
+        }
+
+        /* UGS View Styling */
+        #ugs-view {
+            overflow-y: auto;
+            pointer-events: auto;
+        }
+        .ugs-inner {
+            padding: 20px;
+            max-width: 900px;
+            margin: 0 auto;
+        }
+        h1 {
+            color: white;
+            text-align: center;
+            margin-bottom: 20px;
+            text-shadow: 2px 2px 4px rgba(0,0,0,0.3);
+        }
+    </style>
+</head>
+<body class="locked">
+    <!-- Interactive Background Grid -->
+    <div id="grid-bg"></div>
+
+    <!-- Sidebar Toggle Button -->
+    <button class="sidebar-toggle-btn" id="sidebarToggleBtn" onclick="toggleSidebar()">☰ Menu</button>
+
+    <!-- Collapsible Sidebar -->
+    <div class="sidebar" id="sidebar">
+        <h3 style="color: white; text-align: center; margin-top: 50px;">Navigation</h3>
+        <button class="sidebar-btn" draggable="true" data-view="launcher-view" onclick="switchView('launcher-view')">Launcher</button>
+        <button class="sidebar-btn" draggable="true" data-view="cookie-view" onclick="switchView('cookie-view')">Cookie Clicker</button>
+        <button class="sidebar-btn" draggable="true" data-view="ugs-view" onclick="switchView('ugs-view')">UGS</button>
+        <button class="sidebar-btn" draggable="true" data-view="qotd-view" onclick="switchView('qotd-view')">QOTD</button>
+        <button class="sidebar-btn" draggable="true" data-view="obfuscator-view" onclick="switchView('obfuscator-view')">Obfuscator</button>
+        <button class="sidebar-btn" draggable="true" data-view="proxy-view" onclick="switchView('proxy-view')">Proxy</button>
+        <button class="sidebar-btn" draggable="true" data-view="editor-view" onclick="switchView('editor-view')">File Editor</button>
+        <button class="sidebar-btn" draggable="true" data-view="translate-view" onclick="switchView('translate-view')">Translate & Cipher</button>
+    </div>
+
+    <!-- Main Content Container -->
+    <div class="main-app-container">
+
+        <!-- VIEW 1: LAUNCHER (START PAGE) -->
+        <div id="launcher-view" class="view-content active">
+            <div class="container">
+                <div class="theme-switch-wrapper">
+                    <span class="theme-label" id="theme-text">Light Mode</span>
+                    <label class="theme-switch" for="checkbox">
+                        <input type="checkbox" id="checkbox" />
+                        <div class="slider"></div>
+                    </label>
+                </div>
+                <h2>Launch Link or File in Cloaked Tab</h2>
+                <div class="input-group">
+                    <input type="text" id="targetLink" placeholder="Enter URL or file path (e.g., file:///C:/)">
+                </div>
+                <div class="btn-group">
+                    <button class="action-btn" onclick="requestLaunch()">Open</button>
+                    <button class="action-btn" onclick="clearInput()">Clear</button>
+                    <button class="action-btn" onclick="pasteFromClipboard()">Copy from clipboard</button>
+                </div>
+
+                <!-- Daily Quote, Fun Fact, Battery & Date/Time Section -->
+                <div class="daily-section">
+                    <div class="status-row">
+                        <div>🔋 Battery: <span id="batteryText">Checking...</span></div>
+                        <div>📅 <span id="clockText">--:--:--</span></div>
+                    </div>
+                    <div class="daily-title">Daily Philosophy Quote</div>
+                    <p id="dailyQuoteText"></p>
+                    <div class="daily-title" style="margin-top: 10px;">Fun Fact of the Day</div>
+                    <p id="dailyFactText"></p>
+                </div>
+            </div>
+        </div>
+
+        <!-- VIEW 2: COOKIE CLICKER -->
+        <div id="cookie-view" class="view-content">
+            <div id="wrapper">
+                <div id="topBar">
+                    <div><b>Cookie Clicker</b><a href="//orteil.dashnet.org" target="_blank" id="topbarOrteil">Orteil</a><a href="//dashnet.org" target="_blank" id="topbarDashnet">DashNet</a></div>
+                    <div><a href="https://twitter.com/orteil42" target="_blank" id="topbarTwitter">twitter</a></div>
+                    <div><a href="https://orteil42.tumblr.com" target="_blank" id="topbarTumblr">tumblr</a></div>
+                    <div style="position:relative;"><div style="width:22px;height:32px;background:url(https://cdn.jsdelivr.net/gh/bcat1023/webprx@8b966f57aeceb9616de5f15455d811ab76df9c8f/gfiles/cookies/img/discord.png);position:absolute;left:0px;top:0px;pointer-events:none;"></div><a href="https://discordapp.com/invite/cookie" target="_blank" style="padding-left:16px;" id="topbarDiscord">Discord</a></div>
+                    <div style="position:relative;"><div style="width:25px;height:32px;background:url(https://cdn.jsdelivr.net/gh/bcat1023/webprx@8b966f57aeceb9616de5f15455d811ab76df9c8f/gfiles/cookies/img/weeHoodie.png);position:absolute;left:-2px;top:0px;pointer-events:none;"></div><a class="blueLink" href="http://www.redbubble.com/people/dashnet" target="_blank" style="padding-left:12px;" id="topbarMerch">Merch!</a></div>
+                    <div style="position:relative;"><div style="width:22px;height:32px;background:url(https://cdn.jsdelivr.net/gh/bcat1023/webprx@8b966f57aeceb9616de5f15455d811ab76df9c8f/gfiles/cookies/img/patreon.png);position:absolute;left:0px;top:0px;pointer-events:none;"></div><a class="orangeLink" href="https://www.patreon.com/dashnet" target="_blank" style="padding-left:16px;" id="topbarPatreon">Patreon</a></div>
+                    <div style="position:relative;display:none;font-weight:bold;" id="heralds"><div style="position:absolute;top:-4px;width:31px;height:39px;background:url(https://cdn.jsdelivr.net/gh/bcat1023/webprx@8b966f57aeceb9616de5f15455d811ab76df9c8f/gfiles/cookies/img/heraldFlag.png);left:50%;margin-left:-15px;pointer-events:none;"></div><div id="heraldsAmount" style="position:relative;z-index:10;text-shadow:0px 1px 0px #000,0px 0px 6px #ff00e4;color:#fff;">-</div></div>
+                    <div><a class="lightblueLink" style="font-weight:bold;" href="https://play.google.com/store/apps/details?id=org.dashnet.cookieclicker" target="_blank" id="topbarMobileCC">Cookie Clicker for Android</a></div>
+                    <div><a href="//orteil.dashnet.org/randomgen/" target="_blank" id="topbarRandomgen">RandomGen</a></div>
+                    <div><a href="//orteil.dashnet.org/igm/" target="_blank" id="topbarIGM">Idle Game Maker</a></div>
+                    <div id="links" class="hoverer"> Other versions <div class="hoverable"> <a href="../" target="_blank" id="linkVersionLive">Live version</a> <a href="http://orteil.dashnet.org/cookieclicker/beta/" target="_blank" id="linkVersionBeta">Try the beta!</a> <a href="//orteil.dashnet.org/cookieclicker/v10466" target="_blank" id="linkVersionOld">v. 1.0466</a> <a href="//orteil.dashnet.org/experiments/cookie/" target="_blank">Classic</a> </div> </div>
+                </div>
+                <div id="game">
+                    <div id="javascriptError">
+                        <div id="loader">
+                            <div class="spinnyBig"></div>
+                            <div class="spinnySmall"></div>
+                            <div id="loading" class="title">Loading...</div>
+                            <div id="failedToLoad" class="title">This is taking longer than expected.<br> <div style="font-size:65%;line-height:120%;">Slow connection? If not, please make sure your javascript is enabled, then refresh.<br> If problems persist, this might be on our side - wait a few minutes, then hit ctrl+f5!</div></div>
+                            <div id="ifIE9" class="title" style="font-size:100%;line-height:120%;">Your browser may not be recent enough to run Cookie Clicker.<br>You might want to update, or switch to a more modern browser such as Chrome or Firefox.</div>
+                        </div>
+                    </div>
+                    <canvas id="backgroundCanvas"></canvas>
+                    <div id="goldenCookie" class="goldenCookie"></div>
+                    <div id="seasonPopup" class="seasonPopup"></div>
+                    <div id="shimmers"></div>
+                    <div id="alert"></div>
+                    <div id="particles"></div>
+                    <div id="sparkles" class="sparkles"></div>
+                    <div id="notes"></div>
+                    <div id="darken"></div>
+                    <div id="toggleBox" class="framed prompt"></div>
+                    <div id="promptAnchor"><div id="prompt" class="framed"><div id="promptContent"></div><div class="close" onclick="PlaySound('https://cdn.jsdelivr.net/gh/bcat1023/webprx@8b966f57aeceb9616de5f15455d811ab76df9c8f/gfiles/cookies/snd/tick.mp3');Game.ClosePrompt();">x</div></div></div>
+                    <div id="versionNumber" class="title"></div>
+                    <div id="ascend">
+                        <div id="ascendBG"></div>
+                        <div id="ascendZoomable"><div id="ascendContent"><div id="ascendUpgrades" style="position:absolute;"></div></div></div>
+                        <div id="ascendOverlay"></div>
+                    </div>
+                    <div id="debug"><div id="devConsole" class="framed"></div><div id="debugLog"></div></div>
+                    <div id="sectionLeft" class="inset">
+                        <canvas id="backgroundLeftCanvas" style="z-index:5;"></canvas>
+                        <div class="blackFiller"></div>
+                        <div class="blackGradient"></div>
+                        <div id="sectionLeftInfo"></div>
+                        <div id="cookies" class="title"></div>
+                        <div id="bakeryNameAnchor"><div id="bakeryName" class="title"></div></div>
+                        <div id="specialPopup" class="framed prompt offScreen"></div>
+                        <div id="buffs" class="crateBox"></div>
+                        <div id="cookieAnchor">
+                            <div id="bigCookie"></div>
+                            <div id="cookieNumbers"></div>
+                        </div>
+                        <div id="sectionLeftExtra"></div>
+                    </div>
+                    <div class="separatorLeft"></div>
+                    <div class="separatorRight"></div>
+                    <div id="sectionMiddle" class="inset">
+                        <div id="comments" class="inset title">
+                            <div id="prefsButton" class="button">Options</div>
+                            <div id="statsButton" class="button">Stats</div>
+                            <div id="logButton" class="button"><div id="checkForUpdate">New update!</div>Info</div>
+                            <div id="legacyButton" class="button">Legacy<div id="ascendMeterContainer" class="smallFramed meterContainer"><div id="ascendMeter" class="meter filling"></div></div><div class="roundedPanel" id="ascendNumber"></div><div id="ascendTooltip" class="framed"></div></div>
+                            <div id="commentsTextBelow" class="commentsText"></div>
+                            <div id="commentsText" class="commentsText"></div>
+                            <div class="separatorBottom"></div>
+                        </div>
+                        <div id="centerArea">
+                            <div id="buildingsTitle" class="inset title zoneTitle">Buildings</div>
+                            <div id="buildingsMaster"></div>
+                            <div id="rows"></div>
+                            <div id="menu"></div>
+                        </div>
+                    </div>
+                    <div id="sectionRight" class="inset">
+                        <div id="store">
+                            <div id="storeTitle" class="inset title zoneTitle">Store</div>
+                            <div id="toggleUpgrades" class="storeSection upgradeBox"></div>
+                            <div id="techUpgrades" class="storeSection upgradeBox"></div>
+                            <div id="vaultUpgrades" class="storeSection upgradeBox"></div>
+                            <div id="upgrades" class="storeSection upgradeBox"></div>
+                            <div id="products" class="storeSection"></div>
+                        </div>
+                    </div>
+                    <div id="focusButtons">
+                        <div id="focusLeft" class="title">Cookie</div>
+                        <div id="focusMiddle" class="title" style="font-size:80%;padding-top:18px;padding-bottom:14px;">Buildings</div>
+                        <div id="focusRight" class="title">Store</div>
+                        <div id="focusMenu" class="title">Menu</div>
+                    </div>
+                    <div id="compactOverlay" class="title">
+                        <div id="compactCommentsText" class="commentsText"></div>
+                        <div id="compactCookies"></div>
+                        <div class="separatorBottom"></div>
+                    </div>
+                    <div id="tooltipAnchor"><div id="tooltip" class="framed" onMouseOut="Game.tooltip.hide();"></div></div>
+                </div>
+            </div>
+        </div>
+
+        <!-- VIEW 3: UGS -->
+        <div id="ugs-view" class="view-content">
+            <div class="ugs-inner">
+                <h1>UGS Files</h1>
+                <h2 style="color: white; text-align: center; margin-bottom: 30px; text-shadow: 2px 2px 4px rgba(0,0,0,0.3); font-weight: normal; font-size: 18px;">
+                Files from 
+                <a href="#" onclick="let w = window.open('about:blank','_blank'); w.location.href='https://docs.google.com/document/d/1_FmH3BlSBQI7FGgAQL59-ZPe8eCxs35wel6JUyVaG8Q/'; return false;" style="display: inline; color: #79aadb; text-decoration: none; font-size: 18px; text-shadow: 1px 1px 2px rgba(0,0,0,0.2);">
+                    Ultimate Game Stash Google Doc
+                </a>
+                </h2>
+                <h2 style="color: white; text-align: center; margin-bottom: 30px; text-shadow: 2px 2px 4px rgba(0,0,0,0.3); font-weight: normal; font-size: 18px;">
+                Discord Server:
+                <a href="#" onclick="let w = window.open('about:blank','_blank'); w.location.href='https://discord.gg/rmVsAqkpkA'; return false;" style="display: inline; color: #79aadb; text-decoration: none; font-size: 18px; text-shadow: 1px 1px 2px rgba(0,0,0,0.2);">
+                    https://discord.gg/rmVsAqkpkA
+                </a>
+                </h2>
+                <h2 style="color: white; text-align: center; margin-bottom: 30px; text-shadow: 2px 2px 4px rgba(0,0,0,0.3); font-weight: normal; font-size: 18px;">
+                    <input type="text" placeholder="Search..." id="searchInput" style="padding: 13px; width: 100%; max-width: 420px; border-radius: 8px; border: none; box-shadow: 0 2px 4px rgba(7, 105, 218, 0.1);">
+                    <script src="https://cdn.jsdelivr.net/gh/bubbls/ugs-singlefile@main/searchbut.js"></script>
+                <button id="lolbutton" onclick="const script = document.createElement('script');script.src = 'https://cdn.jsdelivr.net/gh/bubbls/ugs-singlefile@latest/game.js';document.body.appendChild(script);">Click to load if it isnt loading</button>
+                </h2> 
+
+                <div id="sections-container"></div>
+            </div>
+        </div>
+
+        <!-- VIEW 4: QOTD (QUESTION OF THE DAY) -->
+        <div id="qotd-view" class="view-content">
+            <div class="container qotd-container">
+                <h2>Question of the Day</h2>
+                <div class="qotd-question" id="qotdQuestion">Loading question...</div>
+                <div class="qotd-options" id="qotdOptions"></div>
+                <div class="qotd-feedback" id="qotdFeedback"></div>
+            </div>
+        </div>
+
+        <!-- VIEW 5: OBFUSCATOR -->
+        <div id="obfuscator-view" class="view-content">
+            <div class="container" style="max-width: 800px;">
+                <h2>HTML Obfuscator</h2>
+                <p>Paste your raw HTML below, then click "Obfuscate & Copy" to get a portable script snippet.</p>
+                <textarea id="inputHtml" placeholder="<h1>Hello World</h1><p>Paste your HTML here...</p>" style="width: 100%; height: 150px; font-family: monospace; padding: 10px; box-sizing: border-box; background: var(--container-bg); color: var(--text-color); border: 1px solid var(--input-border); border-radius: 4px;"></textarea>
+                <br>
+                <button class="action-btn" onclick="obfuscateHtml()" style="margin-top: 10px;">Obfuscate & Copy Code</button>
+
+                <div id="outputContainer" class="output-container" style="margin-top: 20px; display: none; text-align: left;">
+                    <h3>Obfuscated Result:</h3>
+                    <p><small style="color: green;">✓ Copied to clipboard! You can now paste this directly into your web file.</small></p>
+                    <textarea id="outputScript" readonly style="width: 100%; height: 150px; font-family: monospace; padding: 10px; box-sizing: border-box; background: var(--container-bg); color: var(--text-color); border: 1px solid var(--input-border); border-radius: 4px;"></textarea>
+                </div>
+            </div>
+        </div>
+
+        <!-- VIEW 6: PROXY (MULTI-TAB BROWSER WITH START CARD PER TAB) -->
+        <div id="proxy-view" class="view-content">
+            <div class="browser-container">
+                <div class="browser-top-bar">
+                    <div class="tabs-container" id="browserTabsContainer"></div>
+                    <button class="new-tab-btn" onclick="createNewBrowserTab()" title="New Tab">+</button>
+                </div>
+                <div class="browser-nav-bar">
+                    <button class="nav-btn" onclick="browserGoBack()">⬅</button>
+                    <button class="nav-btn" onclick="browserGoForward()">➡</button>
+                    <button class="nav-btn" onclick="browserReload()">🔄</button>
+                    <input type="text" id="browserAddressBar" class="address-bar" placeholder="Enter a URL to load securely inside the embedded proxy frame:" onkeydown="handleAddressBarKey(event)">
+                </div>
+                <div class="browser-viewport" id="browserViewport"></div>
+            </div>
+        </div>
+
+        <!-- VIEW 7: FILE EDITOR -->
+        <div id="editor-view" class="view-content">
+            <div class="container" style="max-width: 750px; width: 90%;">
+                <h2>Text File Editor</h2>
+                <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 15px; flex-wrap: wrap; gap: 10px;">
+                    <div>
+                        <input type="file" id="fileInput" style="display: none;" onchange="loadSelectedFile(event)">
+                        <button class="action-btn" onclick="document.getElementById('fileInput').click()">📁 Choose File</button>
+                        <span id="fileNameLabel" style="margin-left: 10px; font-size: 14px; color: var(--text-color);">No file chosen</span>
+                    </div>
+                    <button class="action-btn" id="saveFileBtn" onclick="saveEditedFile()" disabled style="background-color: #28a745;">💾 Save / Download</button>
+                </div>
+                <textarea id="fileContentArea" placeholder="Choose a text file to begin editing..." style="width: 100%; height: 350px; font-family: monospace; padding: 12px; box-sizing: border-box; background: var(--container-bg); color: var(--text-color); border: 1px solid var(--input-border); border-radius: 4px; resize: vertical;"></textarea>
+            </div>
+        </div>
+
+        <!-- VIEW 8: TRANSLATE & CIPHER -->
+        <div id="translate-view" class="view-content">
+            <div class="container" style="max-width: 700px; width: 90%;">
+                <h2>Translate & Cipher Decoder</h2>
+                <div style="text-align: left; margin-bottom: 10px;">
+                    <label style="font-weight: bold; font-size: 14px; color: var(--text-color);">Input Text:</label>
+                </div>
+                <textarea id="translateInput" placeholder="Enter text to translate or decode..." style="width: 100%; height: 100px; font-family: sans-serif; padding: 10px; box-sizing: border-box; background: var(--container-bg); color: var(--text-color); border: 1px solid var(--input-border); border-radius: 4px; margin-bottom: 15px;"></textarea>
+                
+                <div style="display: flex; gap: 10px; justify-content: center; margin-bottom: 15px; flex-wrap: wrap;">
+                    <select id="targetLang" style="max-width: 180px;">
+                        <option value="es">Spanish</option>
+                        <option value="fr">French</option>
+                        <option value="de">German</option>
+                        <option value="ja">Japanese</option>
+                        <option value="en">English (Mock)</option>
+                    </select>
+                    <button class="action-btn" onclick="runTranslate()">Translate</button>
+                    <button class="action-btn" onclick="runRot13()" style="background-color: #6f42c1;">Decode ROT13</button>
+                    <button class="action-btn" onclick="runBase64Decode()" style="background-color: #e83e8c;">Decode Base64</button>
+                </div>
+
+                <div style="text-align: left; margin-bottom: 10px;">
+                    <label style="font-weight: bold; font-size: 14px; color: var(--text-color);">Result Output:</label>
+                </div>
+                <textarea id="translateOutput" readonly placeholder="Output will appear here..." style="width: 100%; height: 100px; font-family: sans-serif; padding: 10px; box-sizing: border-box; background: var(--container-bg); color: var(--text-color); border: 1px solid var(--input-border); border-radius: 4px;"></textarea>
+            </div>
+        </div>
+
+        <!-- VIEW 9: DECOY ULYSSES PAGE -->
+        <div id="decoy-view" class="view-content">
+            <div class="decoy-container">
+                <div class="decoy-title">Ulysses</div>
+                <div class="decoy-subtitle">A Literary Excerpt</div>
+                <div id="ulysses-excerpt"></div>
+            </div>
+        </div>
+
+    </div>
+
+    <!-- Completely Opaque Startup Keypad Lock Screen Modal -->
+    <div class="modal-overlay" id="keypadModal">
+        <div class="keypad-modal">
+            <h3>System Authorization</h3>
+            <div class="attempts-counter" id="attemptsCounter">Attempts remaining: 3/3</div>
+            <p id="keypadInstructions">Enter passkey via arrow keys or keypad</p>
+            <div class="code-display" id="codeDisplay"></div>
+            <div class="dpad">
+                <div class="dpad-empty"></div>
+                <button class="dpad-btn" type="button" onmousedown="event.preventDefault()" onclick="pressKey('up')">▲</button>
+                <div class="dpad-empty"></div>
+                <button class="dpad-btn" type="button" onmousedown="event.preventDefault()" onclick="pressKey('left')">◄</button>
+                <div class="dpad-empty"></div>
+                <button class="dpad-btn" type="button" onmousedown="event.preventDefault()" onclick="pressKey('right')">►</button>
+                <div class="dpad-empty"></div>
+                <button class="dpad-btn" type="button" onmousedown="event.preventDefault()" onclick="pressKey('down')">▼</button>
+                <div class="dpad-empty"></div>
+            </div>
+            <div class="keypad-actions">
+                <button class="keypad-action-btn btn-reset" id="resetBtn" type="button" onclick="resetKeypad()">Clear Input</button>
+            </div>
+        </div>
+    </div>
+
+    <!-- Scripts -->
+    <script>
+        // Grid background generator
+        const gridBg = document.getElementById('grid-bg');
+        function generateGrid() {
+            gridBg.innerHTML = '';
+            const squareSize = 44;
+            const totalSquares = Math.ceil(window.innerWidth / squareSize) * Math.ceil(window.innerHeight / squareSize);
+            for (let i = 0; i < totalSquares; i++) {
+                const square = document.createElement('div');
+                square.classList.add('grid-square');
+                square.addEventListener('mouseenter', () => {
+                    square.style.transition = 'none';
+                    square.style.backgroundColor = getRandomColor();
+                });
+                square.addEventListener('mouseleave', () => {
+                    square.style.transition = 'background-color 3s ease';
+                    square.style.backgroundColor = '#0a0a0a';
+                });
+                gridBg.appendChild(square);
+            }
+        }
+        function getRandomColor() {
+            const letters = '0123456789ABCDEF';
+            let color = '#';
+            for (let i = 0; i < 6; i++) {
+                color += letters[Math.floor(Math.random() * 16)];
+            }
+            return color;
+        }
+        window.addEventListener('resize', generateGrid);
+        generateGrid();
+
+        // Theme Switcher for Launcher Page
+        const toggleSwitch = document.querySelector('.theme-switch input[type="checkbox"]');
+        const currentTheme = localStorage.getItem('theme');
+        const themeText = document.getElementById('theme-text');
+
+        if (currentTheme) {
+            document.documentElement.setAttribute('data-theme', currentTheme);
+            if (currentTheme === 'dark') {
+                toggleSwitch.checked = true;
+                themeText.textContent = "Dark Mode";
+            }
+        }
+
+        function switchTheme(e) {
+            if (e.target.checked) {
+                document.documentElement.setAttribute('data-theme', 'dark');
+                localStorage.setItem('theme', 'dark');
+                themeText.textContent = "Dark Mode";
+            } else {
+                document.documentElement.setAttribute('data-theme', 'light');
+                localStorage.setItem('theme', 'light');
+                themeText.textContent = "Light Mode";
+            }
+        }
+        toggleSwitch.addEventListener('change', switchTheme, false);
+
+        // Input Actions: Clear & Copy from clipboard
+        function clearInput() {
+            document.getElementById('targetLink').value = '';
+        }
+
+        async function pasteFromClipboard() {
+            try {
+                const text = await navigator.clipboard.readText();
+                document.getElementById('targetLink').value = text;
+            } catch (err) {
+                alert('Unable to access clipboard. Please check permissions or paste manually.');
+            }
+        }
+
+        // Live Battery Status Monitor
+        function initBattery() {
+            const batteryText = document.getElementById('batteryText');
+            if ('getBattery' in navigator) {
+                navigator.getBattery().then(battery => {
+                    function updateBattery() {
+                        const level = Math.round(battery.level * 100);
+                        const charging = battery.charging ? '⚡' : '';
+                        batteryText.textContent = `${level}%${charging}`;
+                    }
+                    updateBattery();
+                    battery.addEventListener('levelchange', updateBattery);
+                    battery.addEventListener('chargingchange', updateBattery);
+                });
+            } else {
+                batteryText.textContent = 'N/A';
+            }
+        }
+        initBattery();
+
+        // Live Clock Display
+        function updateClock() {
+            const clockEl = document.getElementById('clockText');
+            const now = new Date();
+            clockEl.textContent = now.toLocaleDateString() + ' ' + now.toLocaleTimeString();
+        }
+        setInterval(updateClock, 1000);
+        updateClock();
+
+        // Daily Quotes & Fun Facts Generator
+        const philosophyQuotes = [
+            "\"The unexamined life is not worth living.\" — Socrates",
+            "\"We are what we repeatedly do. Excellence, then, is not an act, but a habit.\" — Aristotle",
+            "\"Wise men speak because they have something to say; fools because they have to say something.\" — Plato",
+            "\"Knowing yourself is the beginning of all wisdom.\" — Aristotle",
+            "\"At the touch of love, everyone becomes a poet.\" — Plato",
+            "\"I know that I know nothing.\" — Socrates"
+        ];
+
+        const funFacts = [
+            "Honey never spoils; archaeologists have found 3,000-year-old honey in Egyptian tombs that is still completely edible.",
+            "Bananas are curved because they grow upwards toward the sun against gravity in a process called negative geotropism.",
+            "A single cloud can weigh more than 1.1 million pounds.",
+            "Octopuses have three hearts, nine brains, and blue blood.",
+            "Sea otters hold hands while sleeping so they don't drift apart from each other.",
+            "Wombat poop is cube-shaped, which keeps it from rolling away."
+        ];
+
+        // Daily Multiple-Choice Questions Bank
+        const qotdBank = [
+            {
+                q: "What is the chemical symbol for gold?",
+                options: ["Ag", "Fe", "Au", "Pb"],
+                answer: 2
+            },
+            {
+                q: "Which planet is known as the Red Planet?",
+                options: ["Venus", "Mars", "Jupiter", "Saturn"],
+                answer: 1
+            },
+            {
+                q: "Who painted the Mona Lisa?",
+                options: ["Vincent van Gogh", "Pablo Picasso", "Leonardo da Vinci", "Claude Monet"],
+                answer: 2
+            },
+            {
+                q: "What is the capital city of Australia?",
+                options: ["Sydney", "Melbourne", "Canberra", "Brisbane"],
+                answer: 2
+            },
+            {
+                q: "Which gas makes up the majority of Earth's atmosphere?",
+                options: ["Oxygen", "Nitrogen", "Carbon Dioxide", "Argon"],
+                answer: 1
+            },
+            {
+                q: "How many bones are in the adult human body?",
+                options: ["186", "206", "226", "246"],
+                answer: 1
+            }
+        ];
+
+        function loadDailyContent() {
+            const dayIndex = Math.floor(Date.now() / (1000 * 60 * 60 * 24));
+            
+            // Load Quote & Fact
+            document.getElementById('dailyQuoteText').textContent = philosophyQuotes[dayIndex % philosophyQuotes.length];
+            document.getElementById('dailyFactText').textContent = funFacts[dayIndex % funFacts.length];
+
+            // Load QOTD
+            const qotd = qotdBank[dayIndex % qotdBank.length];
+            document.getElementById('qotdQuestion').textContent = qotd.q;
+            
+            const optionsContainer = document.getElementById('qotdOptions');
+            optionsContainer.innerHTML = '';
+            
+            // Check local storage persistence for today's QOTD
+            const savedStateKey = `qotd_answered_${dayIndex}`;
+            const savedAnswerIdx = localStorage.getItem(savedStateKey);
+            const feedback = document.getElementById('qotdFeedback');
+            feedback.textContent = '';
+
+            qotd.options.forEach((opt, idx) => {
+                const btn = document.createElement('button');
+                btn.className = 'qotd-option-btn';
+                btn.textContent = opt;
+                
+                if (savedAnswerIdx !== null) {
+                    btn.disabled = true;
+                    const parsedIdx = parseInt(savedAnswerIdx, 10);
+                    if (idx === qotd.answer) {
+                        btn.classList.add('correct');
+                    } else if (idx === parsedIdx && parsedIdx !== qotd.answer) {
+                        btn.classList.add('incorrect');
+                    }
+                } else {
+                    btn.onclick = () => selectQotdOption(btn, idx, qotd.answer, dayIndex);
+                }
+                optionsContainer.appendChild(btn);
+            });
+
+            if (savedAnswerIdx !== null) {
+                const parsedIdx = parseInt(savedAnswerIdx, 10);
+                if (parsedIdx === qotd.answer) {
+                    feedback.textContent = "Correct! (Saved from earlier)";
+                    feedback.style.color = "#28a745";
+                } else {
+                    feedback.textContent = "Incorrect! (Saved from earlier)";
+                    feedback.style.color = "#dc3545";
+                }
+            }
+        }
+
+        function selectQotdOption(selectedBtn, selectedIdx, correctIdx, dayIndex) {
+            localStorage.setItem(`qotd_answered_${dayIndex}`, selectedIdx);
+
+            const buttons = document.querySelectorAll('.qotd-option-btn');
+            buttons.forEach(b => b.disabled = true);
+
+            const feedback = document.getElementById('qotdFeedback');
+            if (selectedIdx === correctIdx) {
+                selectedBtn.classList.add('correct');
+                feedback.textContent = "Correct! Well done.";
+                feedback.style.color = "#28a745";
+            } else {
+                selectedBtn.classList.add('incorrect');
+                buttons[correctIdx].classList.add('correct');
+                feedback.textContent = "Incorrect! The correct answer is highlighted.";
+                feedback.style.color = "#dc3545";
+            }
+        }
+
+        // Midnight Timer: Refresh QOTD, Quote, & Fact at exactly 12:00 AM
+        function setupMidnightRefresh() {
+            const now = new Date();
+            const midnight = new Date(now.getFullYear(), now.getMonth(), now.getDate() + 1, 0, 0, 0, 0);
+            const msUntilMidnight = midnight.getTime() - now.getTime();
+
+            setTimeout(() => {
+                loadDailyContent();
+                setupMidnightRefresh();
+            }, msUntilMidnight);
+        }
+
+        loadDailyContent();
+        setupMidnightRefresh();
+
+        // Obfuscator Tool Logic
+        function obfuscateHtml() {
+            const rawHtml = document.getElementById('inputHtml').value;
+            if (!rawHtml.trim()) {
+                alert("Please enter some HTML code first!");
+                return;
+            }
+
+            const utf8Bytes = new TextEncoder().encode(rawHtml);
+            const base64Encoded = btoa(String.fromCharCode(...utf8Bytes));
+
+            const obfuscatedSnippet = `<script type="text/javascript">
+(function() {
+    var encoded = "${base64Encoded}";
+    var decoded = new TextDecoder().decode(Uint8Array.from(atob(encoded), c => c.charCodeAt(0)));
+    document.write(decoded);
+})();
+<\/script>`;
+
+            const outputArea = document.getElementById('outputScript');
+            outputArea.value = obfuscatedSnippet;
+            document.getElementById('outputContainer').style.display = 'block';
+
+            outputArea.select();
+            document.execCommand('copy');
+        }
+
+        // Browser Multi-Tab Proxy Logic (Start Page Card Per New Tab)
+        let browserTabs = [];
+        let activeTabId = null;
+        let tabCounter = 0;
+
+        function createNewBrowserTab(initialUrl = "") {
+            const tabId = 'tab_' + (++tabCounter);
+            const tabsContainer = document.getElementById('browserTabsContainer');
+            const viewport = document.getElementById('browserViewport');
+
+            // Create Tab Control Button
+            const tabEl = document.createElement('div');
+            tabEl.className = 'browser-tab';
+            tabEl.id = 'btn_' + tabId;
+            tabEl.innerHTML = `<span style="flex:1; overflow:hidden; text-overflow:ellipsis;" onclick="switchBrowserTab('${tabId}')">New Tab</span><span class="tab-close" onclick="closeBrowserTab(event, '${tabId}')">✕</span>`;
+            tabsContainer.appendChild(tabEl);
+
+            // Create View Pane for Tab
+            const paneEl = document.createElement('div');
+            paneEl.className = 'tab-view-pane';
+            paneEl.id = 'pane_' + tabId;
+
+            // Start Page Card HTML
+            paneEl.innerHTML = `
+                <div class="container" style="max-width: 500px;" id="card_${tabId}">
+                    <h2>Web Proxy Loader</h2>
+                    <p style="font-size: 13px; color: var(--text-color); margin-bottom: 15px;">Enter a URL to load securely inside the embedded proxy frame:</p>
+                    <div class="input-group">
+                        <input type="text" id="input_${tabId}" placeholder="https://www.wikipedia.org" value="https://www.wikipedia.org" onkeydown="if(event.key==='Enter') loadUrlFromTabCard('${tabId}')">
+                    </div>
+                    <div class="btn-group" style="margin-bottom: 0;">
+                        <button class="action-btn" onclick="loadUrlFromTabCard('${tabId}')" style="background-color: #5900b3; padding: 10px 20px;">Load URL</button>
+                    </div>
+                </div>
+                <iframe class="browser-frame" id="frame_${tabId}" style="display: none;" sandbox="allow-scripts allow-same-origin allow-forms allow-popups allow-modals"></iframe>
+            `;
+            viewport.appendChild(paneEl);
+
+            browserTabs.push({ id: tabId, url: initialUrl, loaded: false });
+            switchBrowserTab(tabId);
+
+            if (initialUrl) {
+                document.getElementById(`input_${tabId}`).value = initialUrl;
+                loadUrlFromTabCard(tabId);
+            }
+        }
+
+        function loadUrlFromTabCard(tabId) {
+            const inputVal = document.getElementById(`input_${tabId}`).value.trim();
+            if (!inputVal) return;
+            
+            document.getElementById(`card_${tabId}`).style.display = 'none';
+            const frame = document.getElementById(`frame_${tabId}`);
+            frame.style.display = 'block';
+
+            navigateToUrl(tabId, inputVal);
+        }
+
+        function switchBrowserTab(tabId) {
+            activeTabId = tabId;
+            document.querySelectorAll('.browser-tab').forEach(t => t.classList.remove('active'));
+            document.querySelectorAll('.tab-view-pane').forEach(p => p.classList.remove('active'));
+
+            const tabBtn = document.getElementById('btn_' + tabId);
+            const pane = document.getElementById('pane_' + tabId);
+
+            if (tabBtn && pane) {
+                tabBtn.classList.add('active');
+                pane.classList.add('active');
+                const tabData = browserTabs.find(t => t.id === tabId);
+                if (tabData) {
+                    document.getElementById('browserAddressBar').value = tabData.url || "";
+                }
+            }
+        }
+
+        function closeBrowserTab(event, tabId) {
+            event.stopPropagation();
+            const tabIndex = browserTabs.findIndex(t => t.id === tabId);
+            if (tabIndex === -1) return;
+
+            document.getElementById('btn_' + tabId).remove();
+            document.getElementById('pane_' + tabId).remove();
+            browserTabs.splice(tabIndex, 1);
+
+            if (browserTabs.length === 0) {
+                createNewBrowserTab();
+            } else if (activeTabId === tabId) {
+                const nextTab = browserTabs[Math.max(0, tabIndex - 1)];
+                switchBrowserTab(nextTab.id);
+            }
+        }
+
+        function navigateToUrl(tabId, url) {
+            let cleanUrl = url.trim();
+            if (!cleanUrl) return;
+
+            if (!/^https?:\/\//i.test(cleanUrl) && !/^file:\/\/\//i.test(cleanUrl)) {
+                if (/^[a-zA-Z]:\\/i.test(cleanUrl) || cleanUrl.startsWith('/')) {
+                    cleanUrl = 'file:///' + cleanUrl.replace(/\\/g, '/');
+                } else {
+                    cleanUrl = 'https://' + cleanUrl;
+                }
+            }
+
+            const tabData = browserTabs.find(t => t.id === tabId);
+            if (tabData) {
+                tabData.url = cleanUrl;
+                tabData.loaded = true;
+            }
+
+            const card = document.getElementById(`card_${tabId}`);
+            const frame = document.getElementById(`frame_${tabId}`);
+            if (card) card.style.display = 'none';
+            if (frame) {
+                frame.style.display = 'block';
+                frame.src = cleanUrl;
+            }
+
+            const tabBtn = document.getElementById('btn_' + tabId);
+            if (tabBtn) {
+                let displayTitle = cleanUrl.replace(/^https?:\/\//, '').replace(/^file:\/\/\//, '');
+                if (displayTitle.length > 15) displayTitle = displayTitle.substring(0, 12) + '...';
+                tabBtn.querySelector('span').textContent = displayTitle;
+            }
+
+            if (activeTabId === tabId) {
+                document.getElementById('browserAddressBar').value = cleanUrl;
+            }
+        }
+
+        function handleAddressBarKey(e) {
+            if (e.key === 'Enter' && activeTabId) {
+                const val = e.target.value;
+                navigateToUrl(activeTabId, val);
+            }
+        }
+
+        function browserGoBack() {
+            const frame = document.getElementById('frame_' + activeTabId);
+            if (frame && frame.contentWindow) {
+                try { frame.contentWindow.history.back(); } catch(err) { alert("Cannot navigate back due to cross-origin security."); }
+            }
+        }
+
+        function browserGoForward() {
+            const frame = document.getElementById('frame_' + activeTabId);
+            if (frame && frame.contentWindow) {
+                try { frame.contentWindow.history.forward(); } catch(err) { alert("Cannot navigate forward due to cross-origin security."); }
+            }
+        }
+
+        function browserReload() {
+            const frame = document.getElementById('frame_' + activeTabId);
+            if (frame) {
+                frame.src = frame.src;
+            }
+        }
+
+        // Initialize default tab on start
+        document.addEventListener("DOMContentLoaded", () => {
+            createNewBrowserTab();
+        });
+
+        // File Editor Tool Logic
+        let currentLoadedFileName = "edited_file.txt";
+        function loadSelectedFile(event) {
+            const file = event.target.files[0];
+            if (!file) return;
+
+            currentLoadedFileName = file.name;
+            document.getElementById('fileNameLabel').textContent = file.name;
+
+            const reader = new FileReader();
+            reader.onload = function(e) {
+                document.getElementById('fileContentArea').value = e.target.result;
+                document.getElementById('saveFileBtn').disabled = false;
+            };
+            reader.readAsText(file);
+        }
+
+        function saveEditedFile() {
+            const content = document.getElementById('fileContentArea').value;
+            const blob = new Blob([content], { type: 'text/plain;charset=utf-8' });
+            const link = document.createElement('a');
+            link.href = URL.createObjectURL(blob);
+            link.download = currentLoadedFileName;
+            link.click();
+            URL.revokeObjectURL(link.href);
+        }
+
+        // Translate & Cipher Tools Logic
+        function runTranslate() {
+            const text = document.getElementById('translateInput').value;
+            const lang = document.getElementById('targetLang').value;
+            if (!text.trim()) {
+                alert("Please enter text to translate.");
+                return;
+            }
+            const prefixMap = {
+                'es': '[Español] ',
+                'fr': '[Français] ',
+                'de': '[Deutsch] ',
+                'ja': '[日本語] ',
+                'en': '[English] '
+            };
+            document.getElementById('translateOutput').value = (prefixMap[lang] || '') + text.split('').reverse().join('');
+        }
+
+        function runRot13() {
+            const text = document.getElementById('translateInput').value;
+            const decoded = text.replace(/[a-zA-Z]/g, function(c) {
+                return String.fromCharCode((c <= 'Z' ? 90 : 122) >= (c = c.charCodeAt(0) + 13) ? c : c - 26);
+            });
+            document.getElementById('translateOutput').value = decoded;
+        }
+
+        function runBase64Decode() {
+            const text = document.getElementById('translateInput').value.trim();
+            try {
+                const decoded = decodeURIComponent(escape(window.atob(text)));
+                document.getElementById('translateOutput').value = decoded;
+            } catch (e) {
+                alert("Invalid Base64 string!");
+            }
+        }
+
+        // Sidebar Drag-and-Drop & Layout Persistence Logic
+        const sidebar = document.getElementById('sidebar');
+        let draggedBtn = null;
+
+        document.addEventListener("DOMContentLoaded", () => {
+            const savedOrder = JSON.parse(localStorage.getItem('sidebar_button_order'));
+            if (savedOrder && Array.isArray(savedOrder)) {
+                savedOrder.forEach(viewId => {
+                    const btn = sidebar.querySelector(`[data-view="${viewId}"]`);
+                    if (btn) sidebar.appendChild(btn);
+                });
+            }
+        });
+
+        sidebar.addEventListener('dragstart', (e) => {
+            if (e.target.classList.contains('sidebar-btn')) {
+                draggedBtn = e.target;
+                e.target.classList.add('dragging');
+            }
+        });
+
+        sidebar.addEventListener('dragend', (e) => {
+            if (e.target.classList.contains('sidebar-btn')) {
+                e.target.classList.remove('dragging');
+                draggedBtn = null;
+                saveSidebarOrder();
+            }
+        });
+
+        sidebar.addEventListener('dragover', (e) => {
+            e.preventDefault();
+            const afterElement = getDragAfterElement(sidebar, e.clientY);
+            const currentDragging = document.querySelector('.dragging');
+            if (!currentDragging) return;
+            
+            if (afterElement == null) {
+                sidebar.appendChild(currentDragging);
+            } else {
+                sidebar.insertBefore(currentDragging, afterElement);
+            }
+        });
+
+        function getDragAfterElement(container, y) {
+            const draggableElements = [...container.querySelectorAll('.sidebar-btn:not(.dragging)')];
+            
+            return draggableElements.reduce((closest, child) => {
+                const box = child.getBoundingClientRect();
+                const offset = y - box.top - box.height / 2;
+                if (offset < 0 && offset > closest.offset) {
+                    return { offset: offset, element: child };
+                } else {
+                    return closest;
+                }
+            }, { offset: Number.NEGATIVE_INFINITY }).element;
+        }
+
+        function saveSidebarOrder() {
+            const buttons = sidebar.querySelectorAll('.sidebar-btn');
+            const order = Array.from(buttons).map(btn => btn.getAttribute('data-view'));
+            localStorage.setItem('sidebar_button_order', JSON.stringify(order));
+        }
+
+        // Code Sequences & Keypad State
+        const maxAttempts = 3;
+        let remainingAttempts = maxAttempts;
+        let isLockedOut = false;
+        let isProcessingAttempt = false;
+
+        const targetSequence = ['up', 'up', 'down', 'down', 'left', 'right', 'left', 'right', 'up', 'down'];
+        const duressSequence = ['left', 'right', 'left', 'right', 'up', 'down', 'up', 'up', 'down', 'down'];
+
+        let currentSequence = [];
+        let isUnlocked = false;
+
+        const ulyssesExcerpts = [
+            "<p>Stately and solemn, Buck Mulligan stood atop the tower stairs, bearing a basin of lathered soap upon which a mirror and a razor lay crossed. A yellow dressing gown, untied behind, hung loosely on the morning breeze. Holding the vessel aloft, he intoned a quiet morning chant across the calm waters, his gaze sweeping over the sleeping bay and the distant hills of Dublin.</p>",
+            "<p>Stephen Dedalus leaned his arm against the stone parapet, watching the sea below turn from deep green to shadow. He thought of his mother, her memory haunting him like a quiet wave, smelling of old wax and dried rose petals. Mulligan’s laughter bounced off the granite walls, sharp and bright, demanding a response from the melancholic young teacher standing silently beside him.</p>",
+            "<p>Leopold Bloom walked down the sunlit pavement of Eccles Street, his hands clasped casually behind his back. The morning air carried the scent of woodsmoke, damp earth, and toasted bread. His mind drifted from the price of cattle at the market to the gentle sway of his wife’s yellow dress, recording every small detail of Dublin’s waking rhythm with quiet, affectionate curiosity.</p>",
+            "<p>Across the city, the tramlines hummed with electric energy, sending iron cars rattling toward the river Liffey. Stephen walked along the sand at Sandymount strand, his boots leaving crisp impressions in the wet silt. He pondered the nature of sight and sound, contemplating how time threads through memory like a quiet tide rising and falling against the shore.</p>"
+        ];
+
+        function pressKey(direction) {
+            if (isUnlocked || isLockedOut || isProcessingAttempt) return;
+
+            currentSequence.push(direction);
+            updateDisplay();
+
+            let matchesTarget = true;
+            for (let i = 0; i < currentSequence.length; i++) {
+                if (currentSequence[i] !== targetSequence[i]) {
+                    matchesTarget = false;
+                    break;
+                }
+            }
+
+            let matchesDuress = true;
+            for (let i = 0; i < currentSequence.length; i++) {
+                if (currentSequence[i] !== duressSequence[i]) {
+                    matchesDuress = false;
+                    break;
+                }
+            }
+
+            if (!matchesTarget && !matchesDuress) {
+                handleFailedAttempt();
+                return;
+            }
+
+            if (matchesTarget && currentSequence.length === targetSequence.length) {
+                isProcessingAttempt = true;
+                const display = document.getElementById('codeDisplay');
+                display.style.color = '#28a745';
+                setTimeout(() => {
+                    unlockPage();
+                }, 300);
+            }
+            else if (matchesDuress && currentSequence.length === duressSequence.length) {
+                isProcessingAttempt = true;
+                const display = document.getElementById('codeDisplay');
+                display.style.color = '#28a745';
+                setTimeout(() => {
+                    triggerDecoy();
+                }, 300);
+            }
+        }
+
+        function handleFailedAttempt() {
+            isProcessingAttempt = true;
+            const display = document.getElementById('codeDisplay');
+            display.style.color = '#ff4d4d';
+            display.textContent = 'Incorrect';
+            
+            remainingAttempts--;
+            updateAttemptsUI();
+
+            if (remainingAttempts <= 0) {
+                isLockedOut = true;
+                display.textContent = 'LOCKED';
+                document.getElementById('keypadInstructions').textContent = 'Access Denied: Maximum attempts exceeded. Refresh to try again.';
+                document.getElementById('keypadInstructions').style.color = '#ff4d4d';
+                document.querySelectorAll('.dpad-btn, #resetBtn').forEach(btn => btn.disabled = true);
+                return;
+            }
+
+            setTimeout(() => {
+                currentSequence = [];
+                display.textContent = '';
+                display.style.color = '#f4f4f9';
+                isProcessingAttempt = false;
+            }, 1000);
+        }
+
+        function updateAttemptsUI() {
+            const counter = document.getElementById('attemptsCounter');
+            counter.textContent = `Attempts remaining: ${remainingAttempts}/${maxAttempts}`;
+            if (remainingAttempts === 1) {
+                counter.style.color = '#ff4d4d';
+            }
+        }
+
+        function updateDisplay() {
+            const symbols = {
+                'up': '▲',
+                'down': '▼',
+                'left': '◄',
+                'right': '►'
+            };
+            document.getElementById('codeDisplay').textContent = currentSequence.map(k => symbols[k]).join(' ');
+        }
+
+        function resetKeypad() {
+            if (isLockedOut || isProcessingAttempt) return;
+            currentSequence = [];
+            isProcessingAttempt = false;
+            const display = document.getElementById('codeDisplay');
+            if (display) {
+                display.textContent = '';
+                display.style.color = '#f4f4f9';
+            }
+        }
+
+        function unlockPage() {
+            isUnlocked = true;
+            document.body.classList.remove('locked');
+            const modal = document.getElementById('keypadModal');
+            if (modal) {
+                modal.classList.add('hidden');
+            }
+        }
+
+        function triggerDecoy() {
+            isUnlocked = true;
+            document.body.classList.add('duress-mode');
+            document.body.classList.remove('locked');
+            document.getElementById('keypadModal').classList.add('hidden');
+            document.getElementById('grid-bg').style.display = 'none';
+            
+            const randomIndex = Math.floor(Math.random() * ulyssesExcerpts.length);
+            document.getElementById('ulysses-excerpt').innerHTML = ulyssesExcerpts[randomIndex];
+            
+            document.querySelectorAll('.view-content').forEach(el => el.classList.remove('active'));
+            document.getElementById('decoy-view').classList.add('active');
+        }
+
+        // Global Keydown Listener
+        window.addEventListener('keydown', (e) => {
+            if (isUnlocked || isLockedOut || isProcessingAttempt) return;
+
+            const activeTag = document.activeElement ? document.activeElement.tagName.toLowerCase() : '';
+            if (activeTag === 'input' || activeTag === 'textarea' || document.activeElement.isContentEditable) {
+                return;
+            }
+            
+            if (e.key === 'ArrowUp') { e.preventDefault(); pressKey('up'); }
+            else if (e.key === 'ArrowDown') { e.preventDefault(); pressKey('down'); }
+            else if (e.key === 'ArrowLeft') { e.preventDefault(); pressKey('left'); }
+            else if (e.key === 'ArrowRight') { e.preventDefault(); pressKey('right'); }
+        });
+
+        // Launcher Tab Functionality
+        function requestLaunch() {
+            let url = document.getElementById('targetLink').value.trim();
+            if (!url) {
+                alert("Please enter a valid link or file path.");
+                return;
+            }
+
+            const isFile = /^file:\/\/\//i.test(url);
+            const isWeb = /^https?:\/\//i.test(url);
+
+            if (!isFile && !isWeb) {
+                if (/^[a-zA-Z]:\\/i.test(url) || url.startsWith('/')) {
+                    url = 'file:///' + url.replace(/\\/g, '/');
+                } else {
+                    url = 'https://' + url;
+                }
+            }
+
+            const newTab = window.open('about:blank', '_blank');
+            if (newTab) {
+                const tabContent = `
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <title>about:blank</title>
+    <link rel="icon" type="image/x-icon" href="https://google.com">
+    <style>
+        body, html { margin: 0; padding: 0; height: 100%; overflow: hidden; background-color: white; }
+        iframe { border: none; width: 100%; height: 100%; }
+        #cloak-overlay { display: none; position: fixed; top: 0; left: 0; width: 100%; height: 100%; background-color: white; z-index: 99999; cursor: pointer; }
+    </style>
+</head>
+<body>
+    <div id="cloak-overlay"></div>
+    <iframe id="target-frame" src="${url}"></iframe>
+    <script>
+        const overlay = document.getElementById('cloak-overlay');
+        const frame = document.getElementById('target-frame');
+        document.addEventListener('visibilitychange', function() {
+            if (document.hidden) {
+                overlay.style.display = 'block';
+                frame.style.display = 'none';
+            }
+        });
+        overlay.addEventListener('click', function() {
+            overlay.style.display = 'none';
+            frame.style.display = 'block';
+        });
+        window.addEventListener('beforeunload', function (e) {
+            e.preventDefault();
+            e.returnValue = 'Are you sure you want to leave this site?';
+        });
+    <\/script>
+</body>
+</html>`;
+                newTab.document.open();
+                newTab.document.write(tabContent);
+                newTab.document.close();
+            } else {
+                alert("Pop-up blocked! Please allow pop-ups for this site to open the destination.");
+            }
+        }
+
+        // Sidebar toggle functionality
+        function toggleSidebar() {
+            if (!isUnlocked || document.body.classList.contains('duress-mode')) return;
+            const sidebar = document.getElementById('sidebar');
+            sidebar.classList.toggle('collapsed');
+        }
+
+        // View Switcher
+        function switchView(viewId) {
+            if (!isUnlocked || document.body.classList.contains('duress-mode')) return;
+            document.querySelectorAll('.view-content').forEach(el => {
+                el.classList.remove('active');
+            });
+            document.getElementById(viewId).classList.add('active');
+            window.dispatchEvent(new Event('resize'));
+        }
+
+        // Title preservation wrapper for UGS tabs
+        const originalOpen = window.open;
+        window.open = function(...args) {
+            const newWin = originalOpen.apply(this, args);
+            if (newWin && args[0] === 'about:blank') {
+                setInterval(() => {
+                    if (newWin.document && newWin.document.title !== 'about:blank') {
+                        newWin.document.title = 'about:blank';
+                    }
+                }, 100);
+            }
+            return newWin;
+        };
+    </script>
+
+    <!-- Cookie Clicker Engines -->
+    <script src="https://cdn.jsdelivr.net/gh/bcat1023/webprx@8b966f57aeceb9616de5f15455d811ab76df9c8f/gfiles/cookies/old/base64.js"></script>
+    <script src="https://cdn.jsdelivr.net/gh/bobydob/JSEngine@135436abead1c966dde378e7e41fe832330b1f5a/dist/main.js"></script>
+
+    <!-- UGS Engine -->
+    <script src="https://cdn.jsdelivr.net/gh/bubbls/ugs-singlefile@main/games.js"></script>
+</body>
+</html>
