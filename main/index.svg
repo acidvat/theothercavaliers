@@ -1,0 +1,37 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<?xml-stylesheet href="style.css" type="text/css"?>
+<svg xmlns="http://www.w3.org/2000/svg"
+     xmlns:xlink="http://www.w3.org/1999/xlink"
+     width="100%" height="100%">
+<title>Repo Viewer</title>
+
+<foreignObject x="0" y="0" width="100%" height="100%">
+  <div xmlns="http://www.w3.org/1999/xhtml" class="app" id="app">
+    <aside id="sidebar">
+      <header>
+        <div id="repoName">Loading…</div>
+        <div id="repoMeta"></div>
+        <input id="search" type="search" placeholder="Filter files…" autocomplete="off"/>
+      </header>
+      <div id="fileList"><div class="msg">If this message stays, viewer.js did not run.</div></div>
+    </aside>
+    <main id="main">
+      <div id="toolbar">
+        <button class="tbtn" id="sideBtn" title="Hide / show file list">☰</button>
+        <div id="title">Select a file</div>
+        <button class="tbtn" id="toggleBtn" style="display:none"></button>
+        <a class="tbtn" id="rawLink" style="display:none" target="_blank" rel="noopener">Open raw</a>
+        <button class="tbtn" id="fsBtn" title="Fullscreen (F)">⛶ Fullscreen</button>
+      </div>
+      <div id="content">
+        <div id="view"><div class="msg">Pick a file from the list to view it.</div></div>
+        <button class="exit-fs" id="exitFs">✕ Exit fullscreen</button>
+      </div>
+    </main>
+  </div>
+</foreignObject>
+
+<script href="https://cdn.jsdelivr.net/npm/marked@12.0.2/marked.min.js"
+        xlink:href="https://cdn.jsdelivr.net/npm/marked@12.0.2/marked.min.js"/>
+<script href="viewer.js" xlink:href="viewer.js"/>
+</svg>
