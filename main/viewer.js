@@ -8,7 +8,7 @@ const VIDEO = ["mp4","webm","ogv","mov"];
 const AUDIO = ["mp3","wav","ogg","m4a","flac"];
 const BINARY = ["zip","gz","tgz","tar","7z","rar","bz2","xz","exe","dll","so","dylib","bin","iso","dmg","apk","jar",
   "class","pyc","wasm","woff","woff2","ttf","otf","eot","doc","docx","xls","xlsx","ppt","pptx","psd","sqlite","db","mkv","avi"];
-const HIDDEN = ["index.svg", "index.html", "viewer.js", "style.css"];
+const HIDDEN = ["index.svg", "index.html", "viewer.js", "style.css", "files.json"];
 const XHTML = "http://www.w3.org/1999/xhtml";
 const SVGNS = "http://www.w3.org/2000/svg";
 const MAX_TEXT = 1500000;
@@ -33,6 +33,19 @@ function h(tag, props = {}, ...kids) {
 const setContent = (...nodes) => $("view").replaceChildren(...nodes);
 const msg = (text, error) => h("div", { class: "msg" + (error ? " error" : ""), text });
 const status = text => { const m = $("repoMeta"); if (m) m.textContent = text; };
+/* Saved settings (title, favicon, panic key…). Wrapped in try/catch: storage can be blocked. */
+const Store = {
+  get(k, d) { try { const v = localStorage.getItem("repo-viewer:" + k); return v ? JSON.parse(v) : d; } catch (_) { return d; } },
+  set(k, v) { try { localStorage.setItem("repo-viewer:" + k, JSON.stringify(v)); } catch (_) {} }
+};
+/* Close every top-bar menu except one */
+function closeMenus(except) {
+  document.querySelectorAll(".cloak-menu.open").forEach(m => { if (m !== except) m.classList.remove("open"); });
+  document.querySelectorAll(".tab").forEach(t => {
+    const m = t.parentNode && t.parentNode.querySelector(".cloak-menu");
+    t.setAttribute("aria-expanded", m && m.classList.contains("open") ? "true" : "false");
+  });
+}
 const fmtSize = n => n > 1048576 ? (n / 1048576).toFixed(1) + " MB" : n > 1024 ? Math.round(n / 1024) + " KB" : n + " B";
 
 /* ======================================================================
@@ -49,13 +62,14 @@ const Loader = (() => {
   const CSS = `
     .ms-overlay { position: absolute; top: 0; right: 0; bottom: 0; left: 0; z-index: 50; display: none;
       flex-direction: column; align-items: center; gap: 10px; padding: 16px 14px 12px; overflow: auto;
-      background: rgba(0, 0, 0, .62); color: var(--text); }
+      background: rgba(0, 0, 0, .9); color: var(--text); }
     .ms-title { font-size: 18px; font-weight: 700; text-align: center; line-height: 1.3; max-width: 560px; }
     .ms-ready { display: none; align-items: center; justify-content: center; gap: 12px; flex-wrap: wrap;
       padding: 8px 12px; border-radius: 8px; border: 1px solid var(--accent); background: var(--accent-bg); font-size: 14px; }
     .tbtn.ms-go { background: var(--accent); border-color: var(--accent); color: #000; font-size: 14px; font-weight: 700; padding: 7px 16px; }
     .tbtn.ms-go:hover { color: #000; filter: brightness(1.12); }
     .ms-error { display: none; max-width: 560px; text-align: center; color: var(--danger); font-size: 13px; line-height: 1.5; }
+    .ms-error > div { margin-bottom: 4px; }
     .ms-actions { display: flex; gap: 8px; justify-content: center; margin-top: 10px; }
     .ms-hint { font-size: 12px; color: var(--muted); text-align: center; }
     .ms-wrap { flex: 1; min-height: 260px; width: 100%; display: flex; justify-content: center; }
@@ -139,7 +153,7 @@ const Loader = (() => {
     titleEl.textContent = TITLE_FAIL;
     readyBox.style.display = "none";
     errBox.replaceChildren(
-      ...lines.map(t => h("div", { text: t })),
+      ...lines.map(t => h("div", { class: t.startsWith("$ ") ? "code" : "", text: t })),
       h("div", { class: "ms-actions" },
         h("button", { class: "tbtn", onclick: () => init(), text: "Retry" }),
         h("button", { class: "tbtn", onclick: dismiss, text: "Show details" })));
@@ -393,12 +407,20 @@ const Cloak = (() => {
   }
 
   const active = detect();
-  let menu, tabBtn, titleInput, noteEl, optBtns = [];
+  let menu, tabBtn, titleInput, iconInput, noteEl, optBtns = [];
 
   const frameSrc = key => { const u = new URL(location.href); u.searchParams.set("cloak", key); return u.href; };
-  const pageHtml = (src, title) =>
+  /* Favicon must be a full http(s) address or a data:image URL. "" = none, null = invalid */
+  function cleanIcon(v) {
+    v = String(v || "").trim();
+    if (!v) return "";
+    if (/^https?:\/\/\S+$/i.test(v) || /^data:image\/[a-z0-9.+-]+[;,]/i.test(v)) return v;
+    return null;
+  }
+  const pageHtml = (src, title, icon) =>
     '<!DOCTYPE html><html><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">' +
-    "<title>" + esc(title) + "</title><style>html,body{margin:0;height:100%;background:#000}" +
+    "<title>" + esc(title) + "</title>" +
+    (icon ? '<link rel="icon" href="' + esc(icon) + '">' : "") + "<style>html,body{margin:0;height:100%;background:#000}" +
     "iframe{display:block;border:0;width:100%;height:100%}</style></head><body>" +
     '<iframe src="' + esc(src) + '" allow="fullscreen; clipboard-write" allowfullscreen></iframe></body></html>';
 
@@ -423,7 +445,7 @@ const Cloak = (() => {
     location.assign(url);
   }
 
-  function openAbout(title, src) {
+  function openAbout(title, src, icon) {
     /* A page can’t turn its own tab into about:blank and fill it, so the
        blank page opens in a new tab and this tab is then closed or blanked.
        The page is built with DOM calls (not document.write), which keeps its
@@ -432,6 +454,12 @@ const Cloak = (() => {
     if (!w) { setNote("Pop-up blocked. Allow pop-ups for this site, then try again.", true); return; }
     const d = w.document;
     d.title = title;
+    if (icon) {
+      const lk = d.createElement("link");
+      lk.setAttribute("rel", "icon");
+      lk.setAttribute("href", icon);
+      d.head.appendChild(lk);
+    }
     const st = d.createElement("style");
     st.textContent = "html,body{margin:0;height:100%;background:#000}iframe{display:block;border:0;width:100%;height:100%}";
     d.head.appendChild(st);
@@ -476,18 +504,21 @@ const Cloak = (() => {
     if (active) return;
     setNote("");
     const title = titleInput.value.trim() || document.title || "Repo Viewer";
+    const icon = cleanIcon(iconInput.value);
+    if (icon === null) { setNote("The favicon must be a full address starting with https:// (or a data:image/ URL).", true); return; }
     let src;
     try { src = frameSrc(key); }
     catch (e) { setNote("Couldn’t build the cloak page: " + e.message, true); return; }
-    if (key === "about") openAbout(title, src);
-    else if (key === "blob") openBlob(pageHtml(src, title));
-    else openData(pageHtml(src, title));
+    if (key === "about") openAbout(title, src, icon);
+    else if (key === "blob") openBlob(pageHtml(src, title, icon));
+    else openData(pageHtml(src, title, icon));
   }
 
   const isOpen = () => menu.classList.contains("open");
   function close() { menu.classList.remove("open"); tabBtn.setAttribute("aria-expanded", "false"); }
   function toggle() {
     const open = !isOpen();
+    closeMenus(menu);
     menu.classList.toggle("open", open);
     tabBtn.setAttribute("aria-expanded", open ? "true" : "false");
   }
@@ -503,6 +534,14 @@ const Cloak = (() => {
 
     titleInput = h("input", { class: "cm-input", type: "text", maxlength: "60",
       placeholder: "Optional tab title, e.g. My Notes", "aria-label": "Tab title" });
+    iconInput = h("input", { class: "cm-input", type: "text",
+      placeholder: "Optional favicon URL (https://…)", "aria-label": "Favicon URL" });
+    const saved = Store.get("cloak", {});
+    titleInput.value = saved.title || "";
+    iconInput.value = saved.icon || "";
+    const persist = () => Store.set("cloak", { title: titleInput.value, icon: iconInput.value });
+    titleInput.addEventListener("input", persist);
+    iconInput.addEventListener("input", persist);
     noteEl = h("div", { class: "cm-note" });
     optBtns = Object.keys(TYPES).map(key => {
       const b = h("button", { class: "cm-opt", "data-type": key },
@@ -517,15 +556,191 @@ const Cloak = (() => {
     }
 
     menu = h("div", { class: "cloak-menu", id: "cloakMenu", role: "dialog", "aria-label": "Cloaking" },
-      h("div", { class: "cm-desc", text: "Select Cloaking" }), titleInput, ...optBtns, noteEl);
+      h("div", { class: "cm-desc", text: "Select Cloaking" }), titleInput, iconInput, ...optBtns, noteEl);
     menu.addEventListener("click", e => e.stopPropagation());
 
-    topbar.append(tabBtn, h("div", { class: "spacer" }), status, menu);
+    topbar.append(h("div", { class: "tabwrap" }, tabBtn, menu), h("div", { class: "spacer" }), status);
     document.addEventListener("click", close);
     document.addEventListener("keydown", e => { if (e.key === "Escape") close(); });
   }
 
   return { mount };
+})();
+
+/* ======================================================================
+   Panic key
+   Press the panic key: the screen turns fully white. It stays white until
+   the unlock combination (keys typed in order) is entered.
+   ====================================================================== */
+const Panic = (() => {
+  const MOD_KEYS = ["Shift", "Control", "Alt", "Meta", "AltGraph", "CapsLock", "NumLock", "ScrollLock", "OS", "Hyper", "Super"];
+  const MAX_STEPS = 12;
+  const isMod = e => MOD_KEYS.includes(e.key);
+  const idOf = e => e.code || ("key:" + String(e.key).toLowerCase());          // physical key, falls back to the character
+  const modsOf = e => (e.ctrlKey ? "C" : "") + (e.altKey ? "A" : "") + (e.shiftKey ? "S" : "") + (e.metaKey ? "M" : "");
+  function labelOf(e) {
+    const c = e.code || "";
+    let m;
+    if ((m = /^Key([A-Z])$/.exec(c))) return m[1];
+    if ((m = /^Digit(\d)$/.exec(c))) return m[1];
+    if (c === "Space" || e.key === " ") return "Space";
+    if (c === "Backquote") return "`";
+    return c || (e.key && e.key.length === 1 ? e.key.toUpperCase() : e.key);
+  }
+  const specOf = e => ({ c: idOf(e), m: modsOf(e), l: labelOf(e) });
+  const nice = s => (s.m.includes("C") ? "Ctrl+" : "") + (s.m.includes("A") ? "Alt+" : "") +
+    (s.m.includes("S") ? "Shift+" : "") + (s.m.includes("M") ? "Meta+" : "") + s.l;
+  const matches = (e, s) => !!s && idOf(e) === s.c && modsOf(e) === s.m;
+
+  let cfg = Object.assign({ key: null, unlock: [], closeFile: true }, Store.get("panic", {}));
+  if (!Array.isArray(cfg.unlock)) cfg.unlock = [];
+  const ready = () => !!cfg.key && cfg.unlock.length > 0;
+  const save = () => Store.set("panic", cfg);
+
+  let on = false, buffer = [], capture = null, draft = [];
+  let overlay, menu, keyBtn, recBtn, chips, noteEl;
+
+  /* ---------- the white screen ---------- */
+  function setFlag(v) { try { if (v) sessionStorage.setItem("repo-viewer:panic-on", "1"); else sessionStorage.removeItem("repo-viewer:panic-on"); } catch (_) {} }
+
+  function activate(persist = true) {
+    if (on) return;
+    on = true; buffer = [];
+    closeMenus();
+    stopCapture();
+    overlay.style.display = "block";
+    document.documentElement.style.background = "#fff";
+    ["topbar", "body"].forEach(id => { const el = $(id); if (el) el.setAttribute("inert", ""); });
+    try { if (document.fullscreenElement) document.exitFullscreen(); } catch (_) {}
+    try { document.querySelectorAll("video, audio").forEach(m => m.pause()); } catch (_) {}
+    if (cfg.closeFile) closeFile();
+    try { overlay.focus(); } catch (_) {}
+    if (persist) setFlag(true);
+  }
+
+  function deactivate() {
+    on = false; buffer = [];
+    overlay.style.display = "none";
+    document.documentElement.style.background = "";
+    ["topbar", "body"].forEach(id => { const el = $(id); if (el) el.removeAttribute("inert"); });
+    setFlag(false);
+  }
+
+  /* ---------- keyboard ---------- */
+  const typing = e => {
+    const t = e.target, tag = ((t && t.localName) || "").toLowerCase();
+    const editable = tag === "input" || tag === "textarea" || tag === "select" || !!(t && t.isContentEditable);
+    return editable && !e.ctrlKey && !e.altKey && !e.metaKey && String(e.key).length === 1;   // a letter going into a text box
+  };
+  const swallow = e => { e.preventDefault(); e.stopPropagation(); e.stopImmediatePropagation(); };
+
+  function onKey(e) {
+    if (capture && menu && !menu.classList.contains("open")) stopCapture();   // menu was closed while recording
+    if (capture) { swallow(e); record(e); return; }
+    if (on) {                                     // white screen: swallow everything and watch for the unlock combination
+      swallow(e);
+      if (isMod(e) || e.repeat) return;
+      buffer.push({ c: idOf(e), m: modsOf(e) });
+      const n = cfg.unlock.length;
+      if (buffer.length > n) buffer.splice(0, buffer.length - n);
+      if (n && buffer.length === n && buffer.every((b, i) => b.c === cfg.unlock[i].c && b.m === cfg.unlock[i].m)) deactivate();
+      return;
+    }
+    if (!ready() || e.repeat || isMod(e) || !matches(e, cfg.key) || typing(e)) return;
+    swallow(e);
+    activate();
+  }
+
+  /* ---------- settings menu ---------- */
+  function stopCapture() {
+    if (capture === "unlock" && draft.length) { cfg.unlock = draft.slice(); save(); }
+    capture = null; draft = [];
+    render();
+  }
+  function startCapture(kind) {
+    if (capture === kind) { stopCapture(); return; }
+    stopCapture();
+    capture = kind; draft = [];
+    render();
+  }
+  function record(e) {
+    if (isMod(e) || e.repeat) return;
+    const s = specOf(e);
+    if (capture === "key") { cfg.key = s; save(); capture = null; }
+    else if (draft.length < MAX_STEPS) draft.push(s);
+    render();
+  }
+
+  function render() {
+    if (!menu) return;
+    keyBtn.textContent = capture === "key" ? "Press a key…" : cfg.key ? nice(cfg.key) : "Not set. Click, then press a key";
+    keyBtn.classList.toggle("rec", capture === "key");
+    recBtn.textContent = capture === "unlock" ? "Done" : cfg.unlock.length ? "Re-record" : "Record";
+    recBtn.classList.toggle("rec", capture === "unlock");
+    const steps = capture === "unlock" ? draft : cfg.unlock;
+    chips.replaceChildren(...(steps.length
+      ? steps.map(s => h("span", { class: "chip", text: nice(s) }))
+      : [h("span", { class: "chip empty", text: capture === "unlock" ? "Press your keys in order…" : "No keys recorded" })]));
+    noteEl.className = "cm-note";
+    noteEl.textContent = ready()
+      ? "Panic key is on. Press " + nice(cfg.key) + " to turn the screen white. Type " + cfg.unlock.map(nice).join("  ") + " to bring it back."
+      : "Set a panic key and an unlock combination to turn it on.";
+  }
+
+  function mount(topbar) {
+    overlay = h("div", { id: "panicOverlay", tabindex: "-1", "aria-hidden": "true" });
+    $("app").appendChild(overlay);
+
+    const tab = h("button", { class: "tab", id: "panicTab", "aria-haspopup": "true", "aria-expanded": "false", text: "Panic key" });
+    keyBtn = h("button", { class: "cm-keybtn" });
+    recBtn = h("button", { class: "tbtn" });
+    const clearKey = h("button", { class: "tbtn", text: "Clear" });
+    const clearSteps = h("button", { class: "tbtn", text: "Clear" });
+    chips = h("div", { class: "pk-chips" });
+    noteEl = h("div", { class: "cm-note" });
+    const check = h("input", { type: "checkbox", id: "panicClose" });
+    check.checked = !!cfg.closeFile;
+    check.addEventListener("change", () => { cfg.closeFile = check.checked; save(); });
+
+    keyBtn.onclick = () => startCapture("key");
+    recBtn.onclick = () => startCapture("unlock");
+    clearKey.onclick = () => { stopCapture(); cfg.key = null; save(); render(); };
+    clearSteps.onclick = () => { capture = null; draft = []; cfg.unlock = []; save(); render(); };
+
+    menu = h("div", { class: "cloak-menu", id: "panicMenu", role: "dialog", "aria-label": "Panic key" },
+      h("div", { class: "cm-desc", text: "Panic key" }),
+      h("div", { class: "cm-hint", text: "Press your panic key and the screen turns fully white. It stays white until you type your unlock combination." }),
+      h("div", { class: "cm-label", text: "Panic key" }),
+      h("div", { class: "pk-row" }, keyBtn, clearKey),
+      h("div", { class: "cm-label", text: "Unlock combination (keys typed in order)" }),
+      chips,
+      h("div", { class: "pk-row" }, recBtn, clearSteps),
+      h("label", { class: "cm-check", for: "panicClose" }, check,
+        h("span", { text: "Close the open file when panic is pressed (stops its sound)" })),
+      noteEl,
+      h("div", { class: "cm-hint", text: "Plain letters typed into a text box won’t trigger the panic key." }));
+    menu.addEventListener("click", e => e.stopPropagation());
+
+    tab.onclick = e => {
+      e.stopPropagation();
+      const open = !menu.classList.contains("open");
+      closeMenus(menu);
+      menu.classList.toggle("open", open);
+      tab.setAttribute("aria-expanded", open ? "true" : "false");
+      if (!open) stopCapture();
+    };
+    document.addEventListener("click", () => { if (menu.classList.contains("open")) { menu.classList.remove("open"); tab.setAttribute("aria-expanded", "false"); stopCapture(); } });
+
+    topbar.querySelector(".spacer").before(h("div", { class: "tabwrap" }, tab, menu));
+    document.addEventListener("keydown", onKey, true);   // capture phase: runs before everything else
+    render();
+
+    let wasOn = false;
+    try { wasOn = sessionStorage.getItem("repo-viewer:panic-on") === "1"; } catch (_) {}
+    if (wasOn && ready()) activate(false);   // a reload doesn’t end the white screen
+  }
+
+  return { mount, attach: doc => { try { doc.addEventListener("keydown", onKey, true); } catch (_) {} } };
 })();
 
 /* ---------- Page chrome: rain canvas + top bar, wrapped around the existing layout ---------- */
@@ -536,7 +751,10 @@ function buildChrome() {
   const body = h("div", { class: "body", id: "body" });
   body.append(sidebar, main);
   appEl.replaceChildren(canvas, topbar, body);
+  const rawLink = $("rawLink");
+  if (rawLink) rawLink.before(h("a", { class: "tbtn", id: "liveLink", style: "display:none", target: "_blank", rel: "noopener", text: "Open page" }));
   Cloak.mount(topbar);
+  Panic.mount(topbar);
   startRain(canvas);
 }
 
@@ -566,13 +784,17 @@ function detectRepo() {
 
 const encPath = p => p.split("/").map(encodeURIComponent).join("/");
 const ext = p => (p.split(".").pop() || "").toLowerCase();
-const fileUrl = p => `https://cdn.jsdelivr.net/gh/${repo.user}/${repo.name}@${repo.ref}/${encPath(p)}`;
+const jsdRoot  = () => `https://cdn.jsdelivr.net/gh/${repo.user}/${repo.name}@${repo.ref}/`;
+const hackRoot = () => `https://raw.githack.com/${repo.user}/${repo.name}/${repo.ref}/`;   // right Content-Type, no 50 MB repo limit
+/* repo.big = jsDelivr said the repo is over its 50 MB limit */
+const fileUrl  = p => repo.big ? rawUrl(p) : jsdRoot() + encPath(p);
+const liveRoot = () => repo.big ? hackRoot() : jsdRoot();   // base for pages that are rendered / opened
 const rawUrl  = p => `https://raw.githubusercontent.com/${repo.user}/${repo.name}/${repo.ref}/${encPath(p)}`;
 
 /* Try jsDelivr first, then fall back to raw.githubusercontent.com (handles stale CDN cache) */
 async function fetchFile(p) {
   let last;
-  for (const u of [fileUrl(p), rawUrl(p)]) {
+  for (const u of [...new Set([fileUrl(p), rawUrl(p)])]) {
     try {
       const r = await fetch(u);
       if (r.ok) return r;
@@ -593,39 +815,131 @@ function media(tag, path) {
   return el;
 }
 
-/* Get the file list: jsDelivr API first, then GitHub's API. Collects every failure for display. */
+/* ---------- File list ----------
+   Order tried:  1) jsDelivr API   2) files.json in the repo   3) GitHub API   4) last saved list
+   - jsDelivr’s API answers 403 for GitHub repos over 50 MB.
+   - GitHub’s anonymous API answers 403 once ~60 requests/hour are used from one network.
+   - files.json (a plain list of paths) has neither limit. */
+const listCacheKey = () => "repo-viewer:list:" + repo.user + "/" + repo.name;
+function cacheGet() {
+  try { const o = JSON.parse(localStorage.getItem(listCacheKey()) || "null"); return o && Array.isArray(o.files) ? o : null; }
+  catch (_) { return null; }
+}
+function cachePut(ref, list) {
+  try { localStorage.setItem(listCacheKey(), JSON.stringify({ t: Date.now(), ref, files: list })); } catch (_) {}
+}
+
+async function apiFetch(url) {
+  const res = await fetch(url);
+  if (!res.ok) {
+    let detail = "";
+    try { const j = await res.clone().json(); detail = (j && (j.message || (j.error && j.error.message))) || ""; } catch (_) {}
+    const e = new Error("HTTP " + res.status + (detail ? " – " + String(detail).slice(0, 140) : ""));
+    e.status = res.status;
+    throw e;
+  }
+  return res;
+}
+
+function parseManifest(data) {
+  if (typeof data === "string") data = [data];
+  const arr = Array.isArray(data) ? data : (data && Array.isArray(data.files) ? data.files : null);
+  if (!arr) throw new Error("not a list of paths");
+  return arr
+    .map(x => typeof x === "string" ? { path: x, size: 0 } : { path: (x && (x.path || x.name)) || "", size: (x && x.size) || 0 })
+    .map(f => ({ path: String(f.path).replace(/\\/g, "/").replace(/^\/+/, ""), size: f.size }))
+    .filter(f => f.path && !f.path.endsWith("/"));
+}
+
+/* Accepts a JSON list OR plain text with one path per line, in UTF-8 or UTF-16
+   (Windows PowerShell’s ">" saves UTF-16, so "git ls-files > files.json" works there too). */
+async function readManifest(res) {
+  const buf = new Uint8Array(await res.arrayBuffer());
+  let enc = "utf-8";
+  if (buf[0] === 0xFF && buf[1] === 0xFE) enc = "utf-16le";
+  else if (buf[0] === 0xFE && buf[1] === 0xFF) enc = "utf-16be";
+  const text = new TextDecoder(enc).decode(buf).replace(/^\uFEFF/, "");
+  try { return parseManifest(JSON.parse(text)); }
+  catch (e) {
+    const lines = text.split(/\r?\n/).map(l => l.trim()).filter(Boolean);
+    if (lines.length && !/^[\[{"]/.test(lines[0])) return parseManifest(lines);
+    const err = new Error("could not be read (" + e.message + ")");
+    err.parse = true;
+    throw err;
+  }
+}
+
+async function fetchManifest(ref) {
+  const urls = [
+    `https://cdn.jsdelivr.net/gh/${repo.user}/${repo.name}@${ref}/files.json`,
+    `https://raw.githubusercontent.com/${repo.user}/${repo.name}/${ref}/files.json`
+  ];
+  let last;
+  for (const u of urls) {
+    try {
+      const res = await fetch(u);
+      if (!res.ok) { last = new Error("HTTP " + res.status); continue; }
+      return await readManifest(res);
+    } catch (e) { last = e; }
+  }
+  throw last;
+}
+
 async function loadFileList() {
   const refs = [repo.ref, "main", "master"].filter((v, i, a) => v && a.indexOf(v) === i);
-  const errors = [];
+  const errors = [], hints = [];
+  const done = (ref, list, via) => { repo.ref = ref; repo.via = via; if (via !== "saved") cachePut(ref, list); return list; };
+  let sizeLimit = false, rateLimit = false;
 
+  /* 1. jsDelivr API */
   for (const ref of refs) {
-    const url = `https://data.jsdelivr.com/v1/package/gh/${repo.user}/${repo.name}@${ref}/flat`;
     try {
       status("Trying jsDelivr list @" + ref + "…");
-      const res = await fetch(url);
-      if (!res.ok) throw new Error("HTTP " + res.status);
+      const res = await apiFetch(`https://data.jsdelivr.com/v1/package/gh/${repo.user}/${repo.name}@${ref}/flat`);
       const data = await res.json();
       if (!data || !Array.isArray(data.files)) throw new Error("unexpected response");
-      repo.ref = ref;
-      return data.files.map(f => ({ path: f.name.replace(/^\//, ""), size: f.size }));
-    } catch (e) { errors.push("jsDelivr API @" + ref + ": " + e.message); }
+      return done(ref, data.files.map(f => ({ path: f.name.replace(/^\//, ""), size: f.size })), "jsDelivr");
+    } catch (e) {
+      errors.push("jsDelivr API @" + ref + ": " + e.message);
+      if (e.status === 403) { sizeLimit = true; repo.big = true; break; }   // repo-wide limit, other branches won’t help
+    }
   }
 
+  /* 2. files.json in the repo */
   for (const ref of refs) {
-    const url = `https://api.github.com/repos/${repo.user}/${repo.name}/git/trees/${encodeURIComponent(ref)}?recursive=1`;
+    try {
+      status("Looking for files.json @" + ref + "…");
+      return done(ref, await fetchManifest(ref), "files.json");
+    } catch (e) { if (e.parse) errors.push("files.json @" + ref + ": " + e.message); /* otherwise: not there, which is normal */ }
+  }
+
+  /* 3. GitHub API */
+  for (const ref of refs) {
     try {
       status("Trying GitHub list @" + ref + "…");
-      const res = await fetch(url);
-      if (!res.ok) throw new Error("HTTP " + res.status);
+      const res = await apiFetch(`https://api.github.com/repos/${repo.user}/${repo.name}/git/trees/${encodeURIComponent(ref)}?recursive=1`);
       const data = await res.json();
       if (!data || !Array.isArray(data.tree)) throw new Error("unexpected response");
-      repo.ref = ref;
-      return data.tree.filter(t => t.type === "blob").map(t => ({ path: t.path, size: t.size }));
-    } catch (e) { errors.push("GitHub API @" + ref + ": " + e.message); }
+      return done(ref, data.tree.filter(t => t.type === "blob").map(t => ({ path: t.path, size: t.size })), "GitHub");
+    } catch (e) {
+      errors.push("GitHub API @" + ref + ": " + e.message);
+      if (e.status === 403) { rateLimit = true; break; }
+    }
   }
+
+  /* 4. last list that worked on this device */
+  const saved = cacheGet();
+  if (saved) { repo.savedAt = saved.t; return done(saved.ref || refs[0], saved.files, "saved"); }
+
+  if (sizeLimit) hints.push("jsDelivr refuses to list GitHub repos over 50 MB, which is what the jsDelivr 403 means. Files are read from raw.githubusercontent.com instead.");
+  if (rateLimit) hints.push("GitHub’s anonymous API allows about 60 requests per hour per network, and that limit looks used up. Waiting about an hour also fixes it.");
+  hints.push("Fix that works either way: add a files.json (a list of your file paths) to the repo root. Run this in the repo folder (works in PowerShell, cmd and bash), then commit the file:");
+  hints.push("$ git -c core.quotepath=false ls-files > files.json");
+  if (!sizeLimit && !rateLimit) hints.push("Also check that the repo is public and the branch name is right.");
 
   const err = new Error("no source worked");
   err.details = errors;
+  err.hints = hints;
   throw err;
 }
 
@@ -661,11 +975,23 @@ function renderList(filter = "") {
     nodes.push(h("button", {
       class: "file-btn" + (file.path === currentPath ? " active" : ""),
       "data-path": file.path,
-      title: file.path + " · " + fmtSize(file.size || 0),
+      title: file.path + (file.size ? " · " + fmtSize(file.size) : ""),
       onclick: () => openFile(file.path)
     }, h("span", { text: icon(file.path) }), h("span", { class: "name", text: base })));
   });
   list.replaceChildren(...nodes);
+}
+
+/* Used by the panic key: closes the open file (this also stops any sound it was playing) */
+function closeFile() {
+  token++;                                   // cancel any file that is still loading
+  currentPath = null;
+  document.querySelectorAll(".file-btn.active").forEach(b => b.classList.remove("active"));
+  $("title").textContent = "Select a file";
+  ["rawLink", "liveLink", "toggleBtn"].forEach(id => { const el = $(id); if (el) el.style.display = "none"; });
+  if (blobUrl) { URL.revokeObjectURL(blobUrl); blobUrl = null; }
+  setContent(msg("Pick a file from the list to view it."));
+  try { history.replaceState(null, "", location.pathname + location.search); } catch (_) {}
 }
 
 async function openFile(path) {
@@ -680,6 +1006,12 @@ async function openFile(path) {
   const info = files.find(f => f.path === path);
   $("title").textContent = path;
   const raw = $("rawLink"); raw.setAttribute("href", url); raw.style.display = "";
+  const live = $("liveLink");
+  if (live) {
+    const showLive = repo.big && ["html","htm"].includes(e);
+    live.style.display = showLive ? "" : "none";
+    if (showLive) live.setAttribute("href", liveRoot() + encPath(path));
+  }
   $("toggleBtn").style.display = "none";
   setContent(msg("Loading…"));
 
@@ -740,7 +1072,8 @@ function hookLinks(iframe, base) {
     let doc;
     try { doc = iframe.contentDocument; } catch (_) { return; }
     if (!doc) return;
-    const prefix = `https://cdn.jsdelivr.net/gh/${repo.user}/${repo.name}@${repo.ref}/`;
+    Panic.attach(doc);   // panic key keeps working while a page you opened has focus
+    const prefix = liveRoot();
     doc.addEventListener("click", ev => {
       const a = ev.target && ev.target.closest ? ev.target.closest("a[href]") : null;
       if (!a) return;
@@ -774,7 +1107,8 @@ const MD_STYLE = `
 function draw(e, url) {
   const isHtml = ["html","htm"].includes(e), isMd = ["md","markdown"].includes(e);
   $("toggleBtn").textContent = showSource ? "Show rendered" : "Show source";
-  const base = url.slice(0, url.lastIndexOf("/") + 1);
+  const dir = currentPath.includes("/") ? currentPath.slice(0, currentPath.lastIndexOf("/")) : "";
+  const base = liveRoot() + (dir ? encPath(dir) + "/" : "");
 
   if (!showSource && isHtml) {
     const doc = /<head[^>]*>/i.test(currentText)
@@ -840,7 +1174,9 @@ async function init() {
       if (da !== db) return da === "" ? -1 : db === "" ? 1 : da.localeCompare(db);
       return a.path.localeCompare(b.path);
     });
-    status(files.length + " file" + (files.length === 1 ? "" : "s") + " · " + repo.ref);
+    const via = repo.via === "files.json" ? " · files.json"
+      : repo.via === "saved" ? " · saved list (" + Math.max(1, Math.round((Date.now() - (repo.savedAt || Date.now())) / 60000)) + " min old)" : "";
+    status(files.length + " file" + (files.length === 1 ? "" : "s") + " · " + repo.ref + via + (repo.big ? " · large repo" : ""));
     renderList();
     loadDone = true;
     Loader.check();   // confirms the buttons are on the sidebar, then offers "Go to files list"
@@ -849,12 +1185,13 @@ async function init() {
   } catch (err) {
     status("failed");
     const lines = err.details || [err.message];
+    const hints = err.hints || [];
+    const row = t => h("div", { class: t.startsWith("$ ") ? "code" : "", text: t });
     $("fileList").replaceChildren(h("div", { class: "msg error" },
       h("div", { text: "Could not load the file list for " + repo.user + "/" + repo.name + ":" }),
-      h("p", {}, ...lines.map(t => h("div", { text: t }))),
-      h("p", { text: "Check the repo is public and the branch name is right." })));
-    Loader.fail(["Could not load the file list for " + repo.user + "/" + repo.name + ".", ...lines,
-      "Check the repo is public and the branch name is right."]);
+      h("p", {}, ...lines.map(row)),
+      h("p", {}, ...hints.map(row))));
+    Loader.fail(["Could not load the file list for " + repo.user + "/" + repo.name + ".", ...lines, ...hints]);
   }
 }
 
